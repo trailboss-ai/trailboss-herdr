@@ -1,6 +1,8 @@
 // Shared by every Trailboss view: finding and running the CLI, and formatting.
-import { exec, home, appHome, readTextFile } from "herdr";
+import { exec, home, appHome, readTextFile, shared, checking } from "herdr";
+import net from "net";
 import { NEEDS, cliProblem, problemText, hasBlock } from "./cli.js";
+import { serveClient, tokenPaths, DEFAULT_PORT } from "./serve.js";
 
 export const MOD = "trailboss";
 // The Trailboss mark (docs/brand/mark.svg), as a path in Herdr's home folder.
@@ -76,6 +78,35 @@ export function recordInstall() {
   return recording;
 }
 
+// `trailboss serve`, when one is running: reads go to it instead of starting the CLI (see
+// serve.js). Shared state "trailboss.serve.port" picks the port it listens on (default 7420);
+// false turns this off.
+let dataDirs;
+export const serveIO = {
+  fetch: (url, o) => fetch(url, o),
+  readFile: (p) => readTextFile(p),
+  async paths() {
+    if (!dataDirs) {
+      let xdg = "";
+      try {
+        xdg = (await exec("/bin/sh", ["-c", 'printf %s "$XDG_DATA_HOME"'])).stdout?.trim() ?? "";
+      } catch {}
+      dataDirs = tokenPaths(home(), xdg);
+    }
+    return dataDirs;
+  },
+  port() {
+    if (checking()) return null; // `herdr-app check` grants no network
+    const p = shared("trailboss.serve.port");
+    if (p === false || p === 0) return null;
+    return Number.isInteger(p) && p > 0 && p < 65536 ? p : DEFAULT_PORT;
+  },
+  now: () => Date.now(),
+  api: NEEDS.api,
+  connect: (host, port) => net.connect(host, port),
+};
+export const serve = serveClient(serveIO);
+
 // Runs `trailboss --json <args>` and gives back { code, stdout, stderr } as is, for a command
 // whose output is read whatever its exit code (`branch`).
 export async function tbRun(args) {
@@ -84,8 +115,11 @@ export async function tbRun(args) {
   return exec(bin, ["--json", ...args]);
 }
 
-// Runs `trailboss --json <args>` and parses its output.
+// Runs `trailboss --json <args>` and parses its output. A read a running `trailboss serve`
+// answers goes to it instead (the same JSON); without one, or on any error there, the CLI runs.
 export async function tb(args) {
+  const answer = await serve.get(args);
+  if (answer !== undefined) return answer;
   const bin = await findBin();
   if (!bin) throw new Error(MISSING);
   const r = await exec(bin, ["--json", ...args]);

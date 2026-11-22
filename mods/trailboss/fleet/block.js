@@ -1,7 +1,8 @@
 import { div, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { exec, theme, openOverlay, notify as post, shared, setShared, home, readTextFile, focused } from "herdr";
-import { MOD, ICON, cliStatus, setupStep, tb, plural, money, ymd, short } from "../lib.js";
+import { exec, theme, openOverlay, notify as post, shared, setShared, home, readTextFile, focused, checking } from "herdr";
+import { MOD, ICON, cliStatus, setupStep, tb, plural, money, ymd, short, serve, serveIO } from "../lib.js";
+import { follow, closeIfStalled } from "../serve.js";
 import { quotaRows } from "../usage/quota.js";
 import { toWarn, warning } from "../usage/pace.js";
 import { needsWords, detailsOn, needsByTerminal, NEEDS_KEY, spendNotice } from "./live.js";
@@ -11,7 +12,8 @@ import { unreadCount, seenAfterNotice } from "./unread.js";
 // The status-bar block: agents running, working / blocked, today's cost and the Claude
 // 5-hour window. It keeps `trailboss` tracking which session runs in which terminal (every
 // `live` call tracks), and when Herdr starts it runs `resume --auto`, which brings back
-// what a reboot lost.
+// what a reboot lost. While a `trailboss serve` runs, it follows the server's event stream
+// instead of running `trailboss events`: the same looks, as they happen.
 
 const POLL_MS = 15000;
 const TODAY_EVERY = 4; // polls between cost refreshes (~1 min)
@@ -64,6 +66,9 @@ export class Block {
     this.loaded = false; // the first poll (which builds the index on a first run) is done
     this.details = false; // the config's notifications.details: say what an agent asks, not just its kind
     this.notified = {}; // Herdr terminals a notification went to, { terminal: ms }: see markSeen
+    this.stream = { streaming: false }; // follow()'s state: streaming while the server's stream is open
+    this.following = false;
+    this.looked = Promise.resolve(); // looks from the stream, one after another
     cx.spawn((cx) => this.start(cx));
     cx.timer.every(POLL_MS, (cx) => cx.spawn((cx) => this.poll(cx)));
   }
@@ -74,6 +79,10 @@ export class Block {
     this.bin = s.problem ? null : s.bin;
     cx.notify();
     if (!this.bin) return;
+    if (!this.following && !checking()) {
+      this.following = true;
+      cx.spawn((cx) => this.follow(cx));
+    }
     // Track first, so a resume knows the terminals as they are now.
     await this.poll(cx);
     await this.resume(cx, true);
@@ -197,18 +206,50 @@ export class Block {
     for (const q of warn) this.notify({ ...warning(q), level: "warning", icon: ICON, timeout: 15000 });
   }
 
+  // One look: the agents' rows and what changed since the last look, from `trailboss events`
+  // or the server's stream.
+  async look(live, events) {
+    this.live = live;
+    this.announce(events);
+    this.shareNeeds(live);
+    this.markSeen(live);
+    await this.announceQueue(live);
+  }
+
+  // Follows the server's event stream for as long as the block lives (see serve.js); polls
+  // stop running `trailboss events` while it's open.
+  async follow(cx) {
+    await follow({ ...serveIO, sleep: (ms) => cx.sleep(ms) }, serve, this.stream, {
+      onLook: (live, events) => {
+        const p = this.looked.then(() => this.look(live, events));
+        this.looked = p.catch(() => {});
+        cx.spawn(async (cx) => {
+          try {
+            await p;
+            this.loaded = true;
+            this.error = null;
+          } catch (e) {
+            this.error = String(e?.message ?? e);
+          }
+          cx.notify();
+        });
+      },
+      stopped: () => false,
+    });
+  }
+
   async poll(cx) {
     if (!this.bin || this.busy) return;
     this.busy = true;
     try {
       if (this.polls % TODAY_EVERY === 0) this.details = detailsOn(await readConfig());
-      // `events` is `live` plus what changed since the last look.
-      const { live, events } = await tb(["events"]);
-      this.live = live;
-      this.announce(events);
-      this.shareNeeds(live);
-      this.markSeen(live);
-      await this.announceQueue(live);
+      if (this.stream.streaming) {
+        closeIfStalled(this.stream, Date.now());
+      } else {
+        // `events` is `live` plus what changed since the last look.
+        const { live, events } = await tb(["events"]);
+        await this.look(live, events);
+      }
       if (this.polls % TODAY_EVERY === 0) {
         const u = await tb(["usage", "--by", "all", "--since", ymd(new Date())]);
         this.today = u[0]?.cost_usd ?? 0;
