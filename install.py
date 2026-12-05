@@ -6,10 +6,6 @@
   python3 install.py --uninstall  take it out of your layouts and keys, remove the mod
   python3 install.py --take-over  put Trailboss where insights, session-history,
                                                      stats and usage-bar were, then remove those mods
-  python3 install.py --take-over-files   show trailboss's agent-aware Files in the
-                                                     Files panel (opt-in; --give-back-files undoes it)
-  python3 install.py --take-over-changes the same for the Changes panel
-                                                     (--give-back-changes undoes it)
   python3 install.py --take-over-spaces  the spaces list with folders, in place of Herdr's
                                                      (--give-back-spaces undoes it)
   python3 install.py --get-cli    download the latest CLI release to
@@ -17,7 +13,7 @@
   add --dry-run to any of them to see what would change
 
 It needs the Trailboss CLI installed: --get-cli or a release archive. It copies mods/trailboss,
-binds alt-shift-t to the dashboard and alt-shift-i to Insights (refusing a key already in use), and adds the mod's
+binds the keys in keys.json (refusing a key already in use), and adds the mod's
 320px block at the right of the current layout's status bar: it has to be in the layout
 to keep tracking sessions and to resume them after a reboot. Herdr's own layouts (main,
 ...) are replaced on every start, so one of those is cloned first as <name>-trailboss (and
@@ -106,9 +102,9 @@ def take_over_blocks(node):
 
 
 # Herdr's own panels (or clones of them) that trailboss's agent-aware views can replace.
-PANELS = {"files": ("files", "files-wrap"), "changes": ("changes", "changes-wrap"), "spaces": ("spaces",)}
+PANELS = {"spaces": ("spaces",)}
 # Other mods' versions of the same panel (herdr-powertools'): a layout showing one would get two.
-CLASHES = {"files": "file-explorer", "spaces": "spaces-sidebar"}
+CLASHES = {"spaces": "spaces-sidebar"}
 
 
 def has_mod(node, name):
@@ -216,10 +212,6 @@ def main():
     ap.add_argument("--uninstall", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--take-over", action="store_true")
-    ap.add_argument("--take-over-files", action="store_true")
-    ap.add_argument("--give-back-files", action="store_true")
-    ap.add_argument("--take-over-changes", action="store_true")
-    ap.add_argument("--give-back-changes", action="store_true")
     ap.add_argument("--take-over-spaces", action="store_true")
     ap.add_argument("--give-back-spaces", action="store_true")
     a = ap.parse_args()
