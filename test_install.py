@@ -131,6 +131,19 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ("pt", "plain"):
         (home / "layouts" / f"{name}.json").unlink()
 
+    # In a sheet layout the spaces list is a part of sheet-side: taken over with its props kept,
+    # and given back with them.
+    sheet_spaces = {"type": "block", "content": {"mod": "sheet-side", "props": {"part": "spaces"}}}
+    agents = {"type": "block", "content": {"mod": "sheet-side", "props": {"part": "agents"}}}
+    (home / "layouts" / "sheety.json").write_text(json.dumps({"type": "column", "children": [sheet_spaces, agents]}))
+    assert "sheety.json: 1 block(s)" in install("--take-over-spaces")
+    kids = json.loads((home / "layouts" / "sheety.json").read_text())["children"]
+    assert kids[0]["content"] == {"mod": "trailboss", "props": {"view": "spaces", "was": "sheet-side", "was_props": {"part": "spaces"}}}, kids
+    assert kids[1] == agents, "only the spaces part"
+    install("--give-back-spaces")
+    assert json.loads((home / "layouts" / "sheety.json").read_text())["children"] == [sheet_spaces, agents]
+    (home / "layouts" / "sheety.json").unlink()
+
     # --update gives back the Files and Changes panels 0.1's views had taken over, and nothing else.
     old = {"type": "row", "children": [
         {"type": "block", "content": {"mod": "trailboss", "props": {"view": "files", "was": "files-wrap"}}},
@@ -157,6 +170,10 @@ with tempfile.TemporaryDirectory() as tmp:
     # --uninstall gives back every panel Trailboss replaced, spaces too, and removes the record
     # (not on a dry run).
     (home / "layouts" / "old.json").write_text(json.dumps(old))
+    # A sheet layout's bottom row the block grew into a bar goes back to a margin.
+    bar = {"id": "work-bottom", "type": "row", "size": {"px": 28},
+           "children": [{"id": "trailboss", "type": "block", "content": {"mod": "trailboss"}, "size": {"weight": 1}}]}
+    (home / "layouts" / "bar.json").write_text(json.dumps({"type": "column", "children": [bar]}))
     install("--uninstall", "--dry-run")
     assert record_path.exists() and json.loads((home / "layouts" / "old.json").read_text()) == old
     out = install("--uninstall")
@@ -164,5 +181,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not record_path.exists() and not dest.exists()
     kids = json.loads((home / "layouts" / "old.json").read_text())["children"]
     assert [k["content"] for k in kids] == [{"mod": "files-wrap"}, {"mod": "changes"}, {"mod": "spaces"}], kids
+    assert json.loads((home / "layouts" / "bar.json").read_text())["children"] == [
+        {"id": "work-bottom", "type": "row", "size": {"px": 8}, "children": []}]
 
 print("install record: ok")

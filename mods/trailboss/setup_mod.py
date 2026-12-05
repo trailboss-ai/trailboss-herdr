@@ -33,6 +33,9 @@ MOD = "trailboss"
 STATUS = "workspace-status"
 RELEASES = "https://github.com/trailboss-ai/trailboss/releases/latest/download"
 BLOCK = {"id": MOD, "type": "block", "content": {"mod": MOD}, "size": {"px": 320}}
+# Herdr's sheet layouts (main since 0.1.20) have no status bar: the block takes the bottom row
+# under the work area instead, at its full width, the row growing from a margin to a bar.
+BOTTOM, BOTTOM_PX, MARGIN_PX = "work-bottom", 28, 8
 DEST = Path.home() / ".local/bin/trailboss"
 # Files Herdr writes into a mod's folder itself; not part of the mod.
 GENERATED = ("gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json", "__pycache__")
@@ -212,6 +215,22 @@ def add_block(node):
     return isinstance(node, list) and any(add_block(v) for v in node)
 
 
+def add_bottom(node):
+    """Put BLOCK in the sheet layouts' bottom row, at its full width. True when added."""
+    if isinstance(node, dict):
+        if node.get("id") == BOTTOM and node.get("type") == "row" and not node.get("children"):
+            node["size"] = {"px": BOTTOM_PX}
+            node["children"] = [{**BLOCK, "size": {"weight": 1}}]
+            return True
+        return any(add_bottom(v) for v in node.values())
+    return isinstance(node, list) and any(add_bottom(v) for v in node)
+
+
+def place_block(tree):
+    """Beside the status block, else in the bottom row. True when added."""
+    return add_block(tree) or add_bottom(tree)
+
+
 def shipped(home):
     """What Herdr ships and replaces on every start ("layout:main", ...), from installed.json."""
     try:
@@ -236,8 +255,9 @@ def add_to_layout(dry=False):
     if has_mod(tree, MOD):
         print(f"Layout '{layout}' already has the {MOD} block.")
         return
-    if not add_block(json.loads(path.read_text())):
-        sys.exit(f"Layout '{layout}' has no {STATUS} block. Add a block with \"mod\": \"{MOD}\" (about 320px wide) by hand.")
+    if not place_block(json.loads(path.read_text())):
+        sys.exit(f"Layout '{layout}' has no {STATUS} block and no empty '{BOTTOM}' row. "
+                 f"Add a block with \"mod\": \"{MOD}\" (about 28px tall) by hand.")
     if f"layout:{layout}" in shipped(home):
         clone = f"{layout}-{MOD}"
         if (home / "layouts" / f"{clone}.json").exists():
@@ -256,8 +276,10 @@ def add_to_layout(dry=False):
         backup.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, backup)
         print(f"backed up {path.name} to {backup}")
-    add_block(tree)
-    print(f"{pre}{path.name}: {MOD} block added at the right of the status bar")
+    where = "at the right of the status bar" if add_block(tree) else "as a bar under the work area" if add_bottom(tree) else None
+    if not where:
+        sys.exit(f"{path.name} has no place for the {MOD} block. Add a block with \"mod\": \"{MOD}\" by hand.")
+    print(f"{pre}{path.name}: {MOD} block added {where}")
     if not dry:
         path.write_text(json.dumps(tree, indent=2) + "\n")
 
@@ -266,18 +288,25 @@ def add_to_layout(dry=False):
 GONE = ("files", "changes")
 
 
-def restore_blocks(node):
-    """Point blocks of a GONE view back at the mod recorded in props.was. Count them."""
+def restore_blocks(node, sheet=None):
+    """Point blocks of a GONE view back at the mod recorded in props.was. Count them.
+
+    The 0.1 views kept only the mod's name, not its props. In Herdr's sheet layouts its own
+    Files and Changes are bare (no header of their own), so they come back bare there."""
+    if sheet is None:
+        sheet = has_mod(node, "sheet-tabs")  # ponytail: a sheet layout by its tab bar; other props aren't recoverable
     n = 0
     if isinstance(node, dict):
         c = node.get("content")
         props = (c.get("props") or {}) if isinstance(c, dict) else {}
         if node.get("type") == "block" and isinstance(c, dict) and c.get("mod") == MOD and props.get("view") in GONE:
-            node["content"] = {"mod": props.get("was") or props["view"]}
+            was = props.get("was") or props["view"]
+            back = props.get("was_props") or ({"bare": True} if sheet and was in ("files", "changes") else None)
+            node["content"] = {"mod": was, **({"props": back} if back else {})}
             n += 1
-        n += sum(restore_blocks(v) for v in node.values())
+        n += sum(restore_blocks(v, sheet) for v in node.values())
     elif isinstance(node, list):
-        n += sum(restore_blocks(v) for v in node)
+        n += sum(restore_blocks(v, sheet) for v in node)
     return n
 
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "mods" / "trailboss"))
-from setup_mod import add_block, asset, has_mod, hashes, version_tuple  # noqa: E402
+from setup_mod import add_block, add_bottom, asset, has_mod, hashes, place_block, restore_blocks, version_tuple  # noqa: E402
 
 # Which release a machine gets.
 assert asset("linux", "x86_64") == "trailboss-x86_64-unknown-linux-musl"
@@ -32,6 +32,31 @@ assert row["type"] == "row" and [c["content"]["mod"] for c in row["children"]] =
 already = {"type": "row", "children": [dict(status)]}
 assert add_block(already) and len(already["children"]) == 2
 assert not add_block({"type": "column", "children": []})
+
+# Herdr's sheet layouts have no status block: the block fills their empty bottom row, which grows to a bar.
+def sheet():
+    return {"id": "root", "type": "row", "children": [
+        {"id": "sidebar", "type": "column", "children": [{"id": "spaces", "type": "block", "content": {"mod": "sheet-side", "props": {"part": "spaces"}}}]},
+        {"id": "work", "type": "column", "children": [
+            {"id": "tabs", "type": "block", "content": {"mod": "sheet-tabs"}},
+            {"id": "panel", "type": "column", "children": [
+                {"id": "files", "type": "block", "content": {"mod": "trailboss", "props": {"view": "files", "was": "files"}}},
+                {"id": "changes", "type": "block", "content": {"mod": "trailboss", "props": {"view": "changes", "was": "changes"}}}]},
+            {"id": "work-bottom", "type": "row", "size": {"px": 8}, "children": []}]}]}
+s = sheet()
+assert not add_block(s) and place_block(s)
+bottom = s["children"][1]["children"][2]
+assert bottom["size"] == {"px": 28} and bottom["children"] == [
+    {"id": "trailboss", "type": "block", "content": {"mod": "trailboss"}, "size": {"weight": 1}}], bottom
+assert not add_bottom(s), "only an empty bottom row"
+
+# The 0.1 Files and Changes views come back bare in a sheet layout (as Herdr's own are), plain elsewhere.
+s = sheet()
+assert restore_blocks(s) == 2
+assert [b["content"] for b in s["children"][1]["children"][1]["children"]] == [
+    {"mod": "files", "props": {"bare": True}}, {"mod": "changes", "props": {"bare": True}}]
+plain = {"type": "column", "children": [{"type": "block", "content": {"mod": "trailboss", "props": {"view": "files", "was": "files-wrap"}}}]}
+assert restore_blocks(plain) == 1 and plain["children"][0]["content"] == {"mod": "files-wrap"}
 
 # add-block on Herdr's own layout clones it (dry run: nothing written).
 with tempfile.TemporaryDirectory() as home:
