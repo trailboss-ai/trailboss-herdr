@@ -24,6 +24,11 @@ export async function openReview(folder = here()) {
     return;
   }
   const top = await exec("git", ["-C", folder, "rev-parse", "--show-toplevel"]).catch(() => null);
+  if (top?.code !== 0 && (await exec("test", ["-d", folder]).catch(() => null))?.code !== 0) {
+    // Not a folder here (another machine's, or gone): the window would wrongly say nothing changed.
+    notify({ title: "Trailboss", body: `Agent changes works for folders on this computer only, and ${folder} isn't one.` });
+    return;
+  }
   const root = top?.code === 0 ? top.stdout.trim() : folder;
   openOverlay({ mod: "trailboss", props: { view: "review", root }, kind: "window", key: "trailboss-review", width: 1000, height: 700 });
 }
