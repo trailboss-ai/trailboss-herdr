@@ -227,8 +227,8 @@ export class Dashboard {
     cx.notify();
   }
 
-  // One table row: [text, width or null for the rest, color?]
-  line(t, id, cells, onClick) {
+  // One table row: [text, width or null for the rest, color?], then `extra` (an element) if any.
+  line(t, id, cells, onClick, extra) {
     return h_flex()
       .id(id)
       .px(10)
@@ -247,7 +247,8 @@ export class Dashboard {
             .text_color(color ?? t.foreground)
             .child(String(text ?? "")),
         ),
-      );
+      )
+      .when(Boolean(extra), (el) => el.child(extra));
   }
 
   head(t, cells) {
@@ -353,6 +354,10 @@ export class Dashboard {
                 .gap(4)
                 .children(load.map(([text, high], j) => div().text_color(high ? t.blocked : t.dim).child(`${j ? "· " : ""}${text}`))),
             ),
+          )
+          // Every view (By folder, List, Board): this agent's own session in Agent changes.
+          .when(Boolean(r.agent && r.session && (r.workspace ?? r.cwd)), (el) =>
+            el.child(this.changesLink(t, `live-${i}-changes`, r.workspace ?? r.cwd, `${r.agent}:${r.session}`, "What this session changed, with undo")),
           )
           .when(hasSweep(r), (el) => el.child(this.sweepToggle(t, r, i)))
           .when(Boolean(markUnreadArgs(r)), (el) => el.child(this.markUnread(t, r, i)))
@@ -470,6 +475,27 @@ export class Dashboard {
     await this.load(cx, "Live");
     this.looping = null;
     cx.notify();
+  }
+
+  // "Changes ↗": Agent changes for a folder, on one session when given ("agent:id"). As
+  // Insights ↗: through the block, which outlives the dashboard; without one, open it here
+  // and stay open.
+  changesLink(t, id, folder, session, tip) {
+    return div()
+      .id(id)
+      .flex_none()
+      .cursor_pointer()
+      .text_color(t.dim)
+      .hover((s) => s.text_color(t.foreground))
+      .tooltip(tip)
+      .on_click((_e, cx) => {
+        cx.stop_propagation(); // not the row's click, which focuses its terminal
+        if (this.inLayout) {
+          reviewFromBlock(folder, session);
+          closeOverlay(this.overlay);
+        } else openReview(folder, session);
+      })
+      .child("Changes ↗");
   }
 
   // Pin / Unpin, Settle / Unsettle or Quiet / Unquiet on a Live row (rowToggles): pinned
@@ -978,24 +1004,7 @@ export class Dashboard {
                     `${g.needs ? ` · ${g.needs} ${g.needs === 1 ? "needs" : "need"} you` : ""}${g.working ? ` · ${g.working} working` : ""}`,
                 ),
               )
-              .child(
-                div()
-                  .id(`changes-${i}`)
-                  .cursor_pointer()
-                  .text_color(t.dim)
-                  .hover((s) => s.text_color(t.foreground))
-                  .tooltip(`What each agent session changed in ${g.folder}, with undo`)
-                  .on_click((_e, cx) => {
-                    cx.stop_propagation();
-                    // As Insights ↗: through the block, which outlives the dashboard; without
-                    // one, open it here and stay open.
-                    if (this.inLayout) {
-                      reviewFromBlock(g.folder);
-                      closeOverlay(this.overlay);
-                    } else openReview(g.folder);
-                  })
-                  .child("Changes ↗"),
-              ),
+              .child(this.changesLink(t, `changes-${i}`, g.folder, null, `What each agent session changed in ${g.folder}, with undo`)),
           );
           return;
         }
@@ -1087,6 +1096,10 @@ export class Dashboard {
                   run("tab.new", { name: short(r.title ?? r.agent, 30), folder: r.cwd ?? undefined, argv: r.resume_argv });
                   closeOverlay(this.overlay);
                 }
+              : null,
+            // A recent session's or a search hit's id: what it changed in its folder.
+            r.cwd && (r.id ?? r.session_id)
+              ? this.changesLink(t, `hit-${i}-changes`, r.cwd, `${r.agent}:${r.id ?? r.session_id}`, "What this session changed, with undo")
               : null,
           ),
         ),

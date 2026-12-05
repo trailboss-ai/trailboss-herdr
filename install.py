@@ -14,7 +14,8 @@
 
 It needs the Trailboss CLI installed: --get-cli or a release archive. It copies mods/trailboss,
 binds the keys in keys.json (refusing a key already in use), and adds the mod's
-320px block at the right of the current layout's status bar: it has to be in the layout
+320px block at the right of the current layout's status bar (in Herdr's sheet layouts, which
+have none, a bar under the work area): it has to be in the layout
 to keep tracking sessions and to resume them after a reboot. Herdr's own layouts (main,
 ...) are replaced on every start, so one of those is cloned first as <name>-trailboss (and
 switched to); a layout of your own is edited in place, after a backup in
@@ -39,7 +40,7 @@ HERE = Path(__file__).resolve().parent
 # Downloading the CLI, adding the block and the install record live in the mod, which runs them
 # itself when it was installed without this script (pkg installs only the mod's folder).
 sys.path.insert(0, str(HERE / "mods" / "trailboss"))
-from setup_mod import (GENERATED, MOD, RECORD, STATUS, add_to_layout, get_cli, hashes, mod_version,  # noqa: E402
+from setup_mod import (BOTTOM, BOTTOM_PX, GENERATED, MARGIN_PX, MOD, RECORD, STATUS, add_to_layout, get_cli, hashes, mod_version,  # noqa: E402
                        read_record, restore_blocks, restore_panels, sha256, write_record)
 # Both would type resume commands into the same terminals after a reboot.
 REPLACES = "agent-resume-plus"
@@ -99,6 +100,9 @@ def drop_block(node):
                     and str(ck[0].get("id", "")).endswith("-original"):
                 keep[i] = {**ck[0], "id": c.get("id"), "size": c.get("size")}
         node["children"] = keep
+        # The sheet layouts' bottom row the block had grown into a bar goes back to a margin.
+        if not keep and node.get("id") == BOTTOM and node.get("size") == {"px": BOTTOM_PX}:
+            node["size"] = {"px": MARGIN_PX}
     return n
 
 
@@ -116,8 +120,9 @@ def take_over_blocks(node):
     return n
 
 
-# Herdr's own panels (or clones of them) that trailboss's agent-aware views can replace.
-PANELS = {"spaces": ("spaces",)}
+# Herdr's own panels (or clones of them) that trailboss's views can replace: (mod, props it must
+# have). Since 0.1.20 Herdr's sheet layouts show spaces as a part of sheet-side.
+PANELS = {"spaces": (("spaces", {}), ("sheet-side", {"part": "spaces"}))}
 # Other mods' versions of the same panel (herdr-powertools'): a layout showing one would get two.
 CLASHES = {"spaces": "spaces-sidebar"}
 
@@ -129,18 +134,32 @@ def has_mod(node, name):
     return isinstance(node, list) and any(has_mod(v, name) for v in node)
 
 
+def is_panel(c, view):
+    props = c.get("props") or {}
+    return any(c.get("mod") == mod and all(props.get(k) == v for k, v in want.items()) for mod, want in PANELS[view])
+
+
+def has_panel(node, view):
+    if isinstance(node, dict):
+        c = node.get("content")
+        return (node.get("type") == "block" and isinstance(c, dict) and is_panel(c, view)) or \
+            any(has_panel(v, view) for v in node.values())
+    return isinstance(node, list) and any(has_panel(v, view) for v in node)
+
+
 def swap_panel(node, view, give_back):
-    """Point a panel's blocks at Trailboss (remembering which mod was there), or back again."""
+    """Point a panel's blocks at Trailboss (remembering which mod, and its props, were there), or back again."""
     n = 0
     if isinstance(node, dict):
         c = node.get("content")
         if node.get("type") == "block" and isinstance(c, dict):
             props = c.get("props") or {}
-            if not give_back and c.get("mod") in PANELS[view]:
-                node["content"] = {"mod": MOD, "props": {"view": view, "was": c["mod"]}}
+            if not give_back and is_panel(c, view):
+                was = {"was_props": c["props"]} if c.get("props") else {}
+                node["content"] = {"mod": MOD, "props": {"view": view, "was": c["mod"], **was}}
                 n += 1
             elif give_back and c.get("mod") == MOD and props.get("view") == view:
-                node["content"] = {"mod": props.get("was") or view}
+                node["content"] = {"mod": props.get("was") or view, **({"props": props["was_props"]} if props.get("was_props") else {})}
                 n += 1
         n += sum(swap_panel(v, view, give_back) for v in node.values())
     elif isinstance(node, list):
@@ -159,7 +178,7 @@ def panel(home, shipped, dry, view, give_back):
         tree = json.loads(f.read_text())
         other = CLASHES.get(view)
         # Only where there is a panel to swap: a layout with just the other mod's has nothing to skip.
-        if not give_back and other and has_mod(tree, other) and any(has_mod(tree, m) for m in PANELS[view]):
+        if not give_back and other and has_mod(tree, other) and has_panel(tree, view):
             skipped += 1
             print(f"{f.name}: skipped, it already shows the {other} mod's {view.capitalize()} panel. "
                   f"Take that block out of the layout first to use Trailboss's.")

@@ -4,6 +4,8 @@ A [Herdr](https://herdr.dev) mod: Trailboss in the status bar and a dashboard on
 
 ## Install
 
+It needs Herdr 0.1.20 or later.
+
 ```sh
 git clone https://github.com/trailboss-ai/trailboss-herdr && cd trailboss-herdr
 python3 install.py --get-cli              # the Trailboss CLI the mod runs, into ~/.local/bin
@@ -13,7 +15,7 @@ python3 install.py                        # --dry-run first to see what it chang
 The installer:
 - runs `herdr-app check` and copies `mods/trailboss/` to `~/.config/herdr-app/mods/`;
 - binds **Alt+Shift+T** to the dashboard, **Alt+Shift+I** to the Insights window, **Alt+Shift+C** to the thread pane and **Alt+Shift+F** to Agent changes, unless a key is already taken (then it tells you; `--update` binds keys a newer mod added);
-- adds a 320px block at the right of the current layout's status bar. If that layout is one of Herdr's own (`main`, …), which Herdr replaces on every start, it's cloned first as `<name>-trailboss` and switched to. A layout of your own is edited in place, after a backup in `~/.config/herdr-app/data/trailboss/backups/`.
+- adds a 320px block at the right of the current layout's status bar. Herdr's sheet layouts (`main` since Herdr 0.1.20) have no status bar: there the block takes the bottom row under the work area, at its full width, and the row grows from an 8px margin to a 28px bar. If that layout is one of Herdr's own (`main`, …), which Herdr replaces on every start, it's cloned first as `<name>-trailboss` and switched to. A layout of your own is edited in place, after a backup in `~/.config/herdr-app/data/trailboss/backups/`.
 
 `--update` copies a newer mod over an install, keeping (and naming) any file you changed since, unless the new version can't run with it: then your copy goes to `data/trailboss/backups/`. `--uninstall` takes the block and the keys out, gives back any panel Trailboss replaced, and removes the mod.
 
@@ -39,7 +41,7 @@ Their blocks in your layouts become Trailboss views, with the same ids and sizes
 
 ## Agent changes
 
-Press **Alt+Shift+F** in a terminal (it needs the status-bar block in the layout), or click **Changes ↗** on a folder's heading in the dashboard's Live tab. A window opens on that repository (or folder):
+Press **Alt+Shift+F** in a terminal (it needs the status-bar block in the layout), or click **Changes ↗** in the dashboard: on a folder's heading in Live (By folder), on an agent's row in Live (any view), or on a row in Sessions. A window opens on that repository (or folder), on that agent's or that session's own changes when you came from its row:
 - **Left:** the agent sessions that changed files in it.
 - **Right:** the chosen session's files. Each shows whether it was modified or created, whether it's back as it was, and who changed it since.
 - **Click a file** for its before → now diff. **Open** opens it in your desktop's default app; **Copy path** copies its path.
@@ -57,7 +59,7 @@ python3 install.py --take-over-spaces    # --give-back-spaces undoes it
 
 A layout that already shows another mod's spaces list ([herdr-powertools](https://github.com/stefanoginella/herdr-powertools)' `spaces-sidebar`) is skipped and named, so you never get two; take that block out of the layout first to use Trailboss's.
 
-Your layout's spaces list becomes Trailboss's: Herdr's own list (worktrees under their repo, branch and ahead/behind, a group per machine, colors, the right-click menu), with folders up to four levels deep.
+Your layout's spaces list (a `spaces` block, or in Herdr's sheet layouts the spaces part of the sidebar) becomes Trailboss's: Herdr's own list (worktrees under their repo, branch and ahead/behind, a group per machine, colors, the right-click menu), with folders up to four levels deep.
 
 - **New folder** at the top; right-click a folder for New space here, New folder inside, Edit… (name, color, start folder, rules), Show only this folder, Fold, Move the current space here, and Remove folder (its spaces stay).
 - **Drag** a space onto a folder to put it there, onto a space to put it beside that one, or onto **Drop here for the top level**. Drag a folder onto another to nest it.
