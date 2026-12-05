@@ -2,9 +2,10 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list } from "gpui-base";
 import { exec, theme, settings, closeOverlay, openOverlay, focused, panes, spaces, notify, run, shared, setShared } from "herdr";
 import { tb, err, short, age } from "../lib.js";
+import { fresh } from "./ask.js";
 
-// Agent changes (a window: Alt+Shift+F, or a Live folder heading's "Changes ↗"): the
-// sessions that changed files in this repository; one session's files, what each was before, whether it still
+// Agent changes (a window: Alt+Shift+F, or "Changes ↗" on a Live folder heading or agent
+// row, the row's opening on its own session): the sessions that changed files in this repository; one session's files, what each was before, whether it still
 // differs and who changed it since; the diff; and undo, per file or the whole session.
 // Undo restores each file from Claude Code's own backups (other agents keep none), keeps
 // what it replaces, and skips files another session changed later.
@@ -17,8 +18,8 @@ function here() {
 }
 
 // Opens the window for `folder`'s repository (else the folder itself), by default the
-// focused terminal's.
-export async function openReview(folder = here()) {
+// focused terminal's; on `session` ("agent:id") when given, else the latest.
+export async function openReview(folder = here(), session = null) {
   if (!folder) {
     notify({ title: "Trailboss", body: "Focus a terminal in a project first, then open its agent changes." });
     return;
@@ -30,24 +31,26 @@ export async function openReview(folder = here()) {
     return;
   }
   const root = top?.code === 0 ? top.stdout.trim() : folder;
-  openOverlay({ mod: "trailboss", props: { view: "review", root }, kind: "window", key: "trailboss-review", width: 1000, height: 700 });
+  openOverlay({ mod: "trailboss", props: { view: "review", root, session }, kind: "window", key: "trailboss-review", width: 1000, height: 700 });
 }
 
 // From the dashboard, the status-bar block opens the window (as Alt+Shift+F does), so the
 // dashboard can close at once: closing it right after it opened a window would strand the
 // window's first CLI call, as with Insights ↗. A command carries no arguments, so the folder
-// waits in shared state; the block takes it when the command arrives.
+// (and session) wait in shared state; the block takes them when the command arrives.
 const ASK = "trailboss.review.ask";
 
-export function reviewFromBlock(folder) {
-  setShared(ASK, { folder, at: Date.now() });
+export function reviewFromBlock(folder, session = null) {
+  setShared(ASK, { folder, session, at: Date.now() });
   run("trailboss.review");
 }
 
-export function reviewAsked() {
-  const a = shared(ASK);
-  if (a) setShared(ASK, null);
-  return a && Date.now() - a.at < 10000 ? a.folder : undefined;
+// Opens the window the block was asked for, else (Alt+Shift+F) the focused terminal's.
+export function openAsked() {
+  const raw = shared(ASK);
+  if (raw) setShared(ASK, null);
+  const a = fresh(raw, Date.now());
+  return a ? openReview(a.folder, a.session) : openReview();
 }
 
 const AGENT_COLORS = { claude: "#d4704f", codex: "#3f86e0", opencode: "#8f6fe0", pi: "#3fb27f" };
@@ -58,6 +61,7 @@ export class Review {
     this.root = p.root;
     this.sessions = null;
     this.session = null; // "agent:id"
+    this.wanted = p.session ?? null; // the one to open on, from a Live row
     this.files = [];
     this.open = null; // path whose diff shows
     this.rows = [];
@@ -74,7 +78,8 @@ export class Review {
   async loadSessions(cx) {
     try {
       this.sessions = await tb(["review", "--under", this.root, "-n", "40"]);
-      if (!this.session && this.sessions.length) await this.pick(cx, `${this.sessions[0].agent}:${this.sessions[0].session}`);
+      const first = this.sessions.length ? `${this.sessions[0].agent}:${this.sessions[0].session}` : null;
+      if (!this.session && (this.wanted ?? first)) await this.pick(cx, this.wanted ?? first);
     } catch (e) {
       this.error = err(e);
     }
