@@ -288,8 +288,23 @@ def add_to_layout(dry=False):
 GONE = ("files", "changes")
 
 
-def restore_blocks(node, sheet=None):
-    """Point blocks of a GONE view back at the mod recorded in props.was. Count them.
+def installed_in(home):
+    """Whether a mod is installed in Herdr's home (Herdr's own included: they live there too)."""
+    return lambda mod: (home / "mods" / mod).is_dir()
+
+
+def given_back(props, view, installed=None):
+    """(mod, props) a Trailboss block of `view` goes back to: the mod recorded in `was` with
+    the props recorded for it, else, when that mod is no longer installed (a wrapper since
+    removed), Herdr's own panel, which is named as the view is."""
+    was = props.get("was") or view
+    if installed is not None and was != view and not installed(was):
+        return view, None  # the recorded props were the removed mod's
+    return was, props.get("was_props")
+
+
+def restore_blocks(node, sheet=None, installed=None):
+    """Point blocks of a GONE view back at the panel they replaced (given_back). Count them.
 
     The 0.1 views kept only the mod's name, not its props. In Herdr's sheet layouts its own
     Files and Changes are bare (no header of their own), so they come back bare there."""
@@ -300,13 +315,13 @@ def restore_blocks(node, sheet=None):
         c = node.get("content")
         props = (c.get("props") or {}) if isinstance(c, dict) else {}
         if node.get("type") == "block" and isinstance(c, dict) and c.get("mod") == MOD and props.get("view") in GONE:
-            was = props.get("was") or props["view"]
-            back = props.get("was_props") or ({"bare": True} if sheet and was in ("files", "changes") else None)
+            was, back = given_back(props, props["view"], installed)
+            back = back or ({"bare": True} if sheet and was in ("files", "changes") else None)
             node["content"] = {"mod": was, **({"props": back} if back else {})}
             n += 1
-        n += sum(restore_blocks(v, sheet) for v in node.values())
+        n += sum(restore_blocks(v, sheet, installed) for v in node.values())
     elif isinstance(node, list):
-        n += sum(restore_blocks(v, sheet) for v in node)
+        n += sum(restore_blocks(v, sheet, installed) for v in node)
     return n
 
 
@@ -324,7 +339,7 @@ def restore_panels(dry=False):
         except ValueError:  # one broken layout mustn't keep the others from being restored
             print(f"{f.name}: not valid JSON, skipped")
             continue
-        if n := restore_blocks(tree):
+        if n := restore_blocks(tree, installed=installed_in(home)):
             done += n
             print(f"{pre}{f.name}: {n} panel(s) back to what they were before Trailboss")
             if not dry:

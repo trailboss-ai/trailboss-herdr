@@ -41,7 +41,7 @@ HERE = Path(__file__).resolve().parent
 # itself when it was installed without this script (pkg installs only the mod's folder).
 sys.path.insert(0, str(HERE / "mods" / "trailboss"))
 from setup_mod import (BOTTOM, BOTTOM_PX, GENERATED, MARGIN_PX, MOD, RECORD, STATUS, add_to_layout, get_cli, hashes, mod_version,  # noqa: E402
-                       read_record, restore_blocks, restore_panels, sha256, write_record)
+                       given_back, installed_in, read_record, restore_blocks, restore_panels, sha256, write_record)
 # Both would type resume commands into the same terminals after a reboot.
 REPLACES = "agent-resume-plus"
 # Mods Trailboss replaces with its own views (docs/parity.md), and the view each block becomes.
@@ -147,7 +147,7 @@ def has_panel(node, view):
     return isinstance(node, list) and any(has_panel(v, view) for v in node)
 
 
-def swap_panel(node, view, give_back):
+def swap_panel(node, view, give_back, installed=None):
     """Point a panel's blocks at Trailboss (remembering which mod, and its props, were there), or back again."""
     n = 0
     if isinstance(node, dict):
@@ -159,11 +159,12 @@ def swap_panel(node, view, give_back):
                 node["content"] = {"mod": MOD, "props": {"view": view, "was": c["mod"], **was}}
                 n += 1
             elif give_back and c.get("mod") == MOD and props.get("view") == view:
-                node["content"] = {"mod": props.get("was") or view, **({"props": props["was_props"]} if props.get("was_props") else {})}
+                was, back = given_back(props, view, installed)
+                node["content"] = {"mod": was, **({"props": back} if back else {})}
                 n += 1
-        n += sum(swap_panel(v, view, give_back) for v in node.values())
+        n += sum(swap_panel(v, view, give_back, installed) for v in node.values())
     elif isinstance(node, list):
-        n += sum(swap_panel(v, view, give_back) for v in node)
+        n += sum(swap_panel(v, view, give_back, installed) for v in node)
     return n
 
 
@@ -183,7 +184,7 @@ def panel(home, shipped, dry, view, give_back):
             print(f"{f.name}: skipped, it already shows the {other} mod's {view.capitalize()} panel. "
                   f"Take that block out of the layout first to use Trailboss's.")
             continue
-        if n := swap_panel(tree, view, give_back):
+        if n := swap_panel(tree, view, give_back, installed_in(home)):
             done += n
             name = view.capitalize()
             what = f"the previous {name} panel again" if give_back else f"Trailboss's agent-aware {name}"
@@ -282,7 +283,8 @@ def main():
                 continue
             tree = json.loads(f.read_text())
             # Panels Trailboss replaced get back what was there, instead of going with its blocks.
-            back = restore_blocks(tree) + swap_panel(tree, "spaces", True)
+            inst = installed_in(home)
+            back = restore_blocks(tree, installed=inst) + swap_panel(tree, "spaces", True, inst)
             if back:
                 print(f"{dry}{f.name}: {back} panel(s) back to what they were before Trailboss")
             if dropped := drop_block(tree):
