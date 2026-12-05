@@ -191,7 +191,11 @@ export class Block {
     }
     run("pane.focus", { terminal: r.terminal });
     const seen = r.unread === true ? seenOnFocus(r) : null;
-    if (seen) tb(seen).then(() => (r.unread = false), () => {});
+    if (seen)
+      tb(seen).then(() => {
+        r.unread = false;
+        this.shareNeeds(this.live);
+      }, () => {});
   }
 
   // Alt+Shift+U: the focused agent's session read, or unread again (`trailboss seen [--unread]`).
