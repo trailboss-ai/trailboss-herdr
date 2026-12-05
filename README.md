@@ -123,7 +123,7 @@ When no server answers, the token is wrong, the server is older than 0.7.8 or a 
 
 ## Issues and contributing
 
-Report problems in [trailboss-ai/trailboss](https://github.com/trailboss-ai/trailboss/issues) (issues are off here, so everything is in one place). Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). The mod only uses the CLI's `--json` output, as described in [trailboss-specification](https://github.com/trailboss-ai/trailboss-specification).
+Report problems with the mod (its views, the installer, keys, layouts) in [this repository's issues](https://github.com/trailboss-ai/trailboss-herdr/issues), and problems with the CLI or what it outputs in [trailboss-ai/trailboss](https://github.com/trailboss-ai/trailboss/issues). Not sure which? Open it here. Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). The mod only uses the CLI's `--json` output, as described in [trailboss-specification](https://github.com/trailboss-ai/trailboss-specification).
 
 ## License
 

@@ -1,6 +1,6 @@
 # Contributing to the Trailboss Herdr mod
 
-The mod is a thin frontend: everything it shows comes from the `trailboss` CLI's `--json` output, described in [trailboss-specification](https://github.com/trailboss-ai/trailboss-specification). Report problems in [trailboss-ai/trailboss](https://github.com/trailboss-ai/trailboss/issues).
+The mod is a thin frontend: everything it shows comes from the `trailboss` CLI's `--json` output, described in [trailboss-specification](https://github.com/trailboss-ai/trailboss-specification). Report problems with the mod in [this repository's issues](https://github.com/trailboss-ai/trailboss-herdr/issues), and with the CLI in [trailboss-ai/trailboss](https://github.com/trailboss-ai/trailboss/issues).
 
 ## Working on it
 
