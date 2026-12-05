@@ -43,7 +43,7 @@ HERE = Path(__file__).resolve().parent
 # itself when it was installed without this script (pkg installs only the mod's folder).
 sys.path.insert(0, str(HERE / "mods" / "trailboss"))
 from setup_mod import (GENERATED, MOD, RECORD, STATUS, add_to_layout, get_cli, hashes, mod_version,  # noqa: E402
-                       read_record, sha256, write_record)
+                       read_record, restore_panels, sha256, write_record)
 # Both would type resume commands into the same terminals after a reboot.
 REPLACES = "agent-resume-plus"
 # Mods Trailboss replaces with its own views (docs/parity.md), and the view each block becomes.
@@ -329,6 +329,8 @@ def main():
                     made.setdefault(section, {})[key] = action
         write_record(home, files, made, mod_version(src))
     if a.update:
+        # 0.2.0 dropped the Files and Changes panels: layouts get back the ones they replaced.
+        restore_panels(a.dry_run)
         print("Updated.")
         return
 

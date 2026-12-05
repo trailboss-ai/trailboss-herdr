@@ -111,6 +111,23 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ("pt", "plain"):
         (home / "layouts" / f"{name}.json").unlink()
 
+    # --update gives back the Files and Changes panels 0.1's views had taken over, and nothing else.
+    old = {"type": "row", "children": [
+        {"type": "block", "content": {"mod": "trailboss", "props": {"view": "files", "was": "files-wrap"}}},
+        {"type": "block", "content": {"mod": "trailboss", "props": {"view": "changes"}}},
+        {"type": "block", "content": {"mod": "trailboss", "props": {"view": "spaces", "was": "spaces"}}},
+    ]}
+    (home / "layouts" / "old.json").write_text(json.dumps(old))
+    assert "old.json: 2 panel(s)" in install("--update", "--dry-run")
+    assert json.loads((home / "layouts" / "old.json").read_text()) == old
+    assert "old.json: 2 panel(s)" in install("--update")
+    kids = json.loads((home / "layouts" / "old.json").read_text())["children"]
+    assert [k["content"] for k in kids[:2]] == [{"mod": "files-wrap"}, {"mod": "changes"}], kids
+    assert kids[2] == old["children"][2]
+    assert any(b.name.startswith("old.") for b in (home / "data" / "trailboss" / "backups").iterdir())
+    assert "No panels to restore." in install("--update")
+    (home / "layouts" / "old.json").unlink()
+
     # --uninstall removes the record (not on a dry run).
     install("--uninstall", "--dry-run")
     assert record_path.exists()
