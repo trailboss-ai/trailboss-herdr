@@ -7,6 +7,7 @@ import { quotaRows } from "../usage/quota.js";
 import { toWarn, warning } from "../usage/pace.js";
 import { needsWords, detailsOn, needsByTerminal, NEEDS_KEY, spendNotice } from "./live.js";
 import { toAnnounce, announceText, belongs } from "./send.js";
+import { SKIPS_KEY, skipsKey, sameSkips } from "./resume.js";
 import { unreadCount, seenInFront, UNREAD_KEY, unreadTerminals, nextWanting, seenOnFocus, rowIn, knowsUnread, toggleSeenArgs } from "./unread.js";
 
 // The status-bar block: agents running, working / blocked, today's cost and the Claude
@@ -329,10 +330,13 @@ export class Block {
     } finally {
       this.busy = false;
     }
+    // At start, sessions it couldn't resume before aren't news: only a changed list is.
+    const quiet = auto && sameSkips(rows, shared(SKIPS_KEY));
+    if (auto) setShared(SKIPS_KEY, skipsKey(rows));
     const done = rows.filter((r) => r.action === "resumed");
     const skipped = rows.filter((r) => r.action === "skipped");
     const yours = rows.filter((r) => r.action === "run it yourself");
-    if (done.length || skipped.length) {
+    if (!quiet && (done.length || skipped.length)) {
       this.notify({
         title: done.length
           ? `${auto ? "Auto-resumed" : "Resumed"} ${plural(done.length, "agent session")}` +
