@@ -327,6 +327,21 @@ def main():
         sys.exit(f"mods/{MOD} isn't installed yet: run without --update.")
     herdr("check", str(HERE / "mods" / MOD))
     record = read_record(home) if a.update else {}
+    # A record for another version than the one installed is stale: Herdr's package manager
+    # updated the mod since, and the dashboard hasn't recorded it yet. Its files differ from the
+    # record without being changed by hand, so the files as they are now count as installed,
+    # as the mod's own record step would have it (setup_mod.py record).
+    # Only when both versions are known: an older record has none, and can't tell us.
+    installed = mod_version(dest) if a.update else None
+    if record.get("files") and record.get("version") and installed and record["version"] != installed:
+        # It can't tell a change by hand from the package manager's, so the whole folder is kept first.
+        saved = f"data/{MOD}/backups/mod-{MOD}-{installed}.{time.strftime('%Y%m%d-%H%M%S')}"
+        print(f"{dry}the install record is for {record['version']} but {installed} is installed "
+              f"(updated by Herdr's package manager?): taking the installed files as they are; "
+              f"the installed mod goes to {saved} first, in case you changed any of it")
+        if not a.dry_run:
+            shutil.copytree(dest, home / saved, ignore=shutil.ignore_patterns(*GENERATED))
+        record = {**record, "files": hashes(dest)}
     # Files changed by hand since the last install are kept, not copied over.
     keep = changed_by_hand(dest, record) if a.update else []
     src = HERE / "mods" / MOD
