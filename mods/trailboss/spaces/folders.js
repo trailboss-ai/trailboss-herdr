@@ -8,10 +8,10 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { spaces, panes, machines, run, theme, shared, setShared, openOverlay, closeOverlay, notify, focused, layout } from "herdr";
+import { spaces, panes, machines, run, theme, shared, setShared, openOverlay, closeOverlay, notify, focused, layout, home } from "herdr";
 import Spaces from "./base.js";
 import { tb, short, err } from "../lib.js";
-import { layoutTree, spaceOrder, canMoveInto, reorder, needsTip, hasUnread } from "./tree.js";
+import { layoutTree, spaceOrder, canMoveInto, reorder, needsTip, hasUnread, projectRule, withoutRule, fileProjectArgs } from "./tree.js";
 import { NEEDS_KEY } from "../fleet/live.js";
 import { UNREAD_KEY } from "../fleet/unread.js";
 
@@ -295,6 +295,16 @@ export class FolderSpaces extends Spaces {
     }
   }
 
+  // With folders, a space's right-click menu is the folder menu's space view: always file its
+  // project in a folder, then Herdr's own menu one click on. Without, Herdr's.
+  menu(w) {
+    if (!shared(STATE)?.folders?.length) return super.menu(w);
+    const ps = panes();
+    const g = this.git[where(w, ps)];
+    const rule = projectRule(place(w, ps), g ? JSON.parse(g.repo)[1] : null, w.machine ? null : home());
+    openOverlay({ mod: "trailboss", kind: "popup", width: 230, height: 34 + ITEMS * 27, props: { view: "folder-menu", space: w.id, rule } });
+  }
+
   // Can what's being dragged go into folder `id`?
   accepts(id) {
     const d = this.dnd;
@@ -499,12 +509,13 @@ function keepColors() {
 
 const ITEMS = 10;
 function openFolderMenu(id, mode = null) {
+  const rules = shared(STATE)?.folders?.find((f) => f.id === id)?.rules?.length ?? 0;
   openOverlay({
     mod: "trailboss",
     props: { view: "folder-menu", id, mode },
     kind: "popup",
     width: 230,
-    height: mode ? 110 : 34 + ITEMS * 27,
+    height: mode ? 110 : 34 + (ITEMS + (rules && rules + 1)) * 27,
   });
 }
 
@@ -519,6 +530,7 @@ export class FolderMenu {
     this.error = null;
     this.confirm = false;
     this.input = null;
+    this.pick = false; // a space's menu: choosing the folder for its project
     if (p.mode === "new") this.ask(null);
   }
 
@@ -534,9 +546,10 @@ export class FolderMenu {
     cx?.notify();
   }
 
-  async run(cx, args) {
+  // Runs `folders` actions in turn, then closes.
+  async run(cx, ...actions) {
     try {
-      await folders(args);
+      for (const args of actions) await folders(args);
       this.close();
     } catch (e) {
       this.error = err(e);
@@ -563,10 +576,48 @@ export class FolderMenu {
       .child(label);
   }
 
+  // A space's menu (props `space`, and `rule`: its project's folder as a rule, or null).
+  // Filing the project there adds the rule and, if the space was filed by hand, lets it go,
+  // since a hand-filing wins over rules; other spaces filed by hand stay put.
+  spaceItems(t, state, space) {
+    const rule = this.p.rule;
+    if (this.pick) {
+      return [
+        div().px(10).pb(2).text_size(10.5).text_color(t.dim).truncate().child(`Spaces in ${rule} go to:`),
+        v_flex()
+          .id("pick")
+          .max_h(ITEMS * 27)
+          .overflow_y_scrollbar()
+          .children(
+            state.folders.map((f) =>
+              this.item(t, `pick-${f.id}`, h_flex().pl((f.depth - 1) * INDENT).gap(6).child(div().flex_1().min_w(0).truncate().child(f.name)).when(f.rules.includes(rule), (el) => el.child(div().flex_none().text_color(t.dim).child("✓"))), (_e, cx) =>
+                cx.spawn((cx) => this.run(cx, ...fileProjectArgs(state, f.id, rule, space.id))),
+              ),
+            ),
+          ),
+      ];
+    }
+    const herdrMenu = () => {
+      this.close();
+      openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: space.id } } });
+    };
+    return [
+      this.item(t, "rename", "Rename", () => (this.close(), run("space.rename", { id: space.id }))),
+      ...(rule
+        ? [this.item(t, "always", "Always file this project in…", (_e, cx) => {
+            this.pick = true;
+            cx.notify();
+          })]
+        : []),
+      this.item(t, "herdr", "Worktrees, close…", herdrMenu),
+    ];
+  }
+
   render() {
     const t = theme();
     const state = shared(STATE);
     const f = state?.folders?.find((x) => x.id === this.p.id);
+    const space = this.p.space && spaces().find((s) => s.id === this.p.space);
     const items = [];
     if (this.input) {
       items.push(
@@ -594,6 +645,11 @@ export class FolderMenu {
       if (up) items.push(this.item(t, "move-up", "Move up", (_e, cx) => cx.spawn((cx) => this.run(cx, up))));
       if (down) items.push(this.item(t, "move-down", "Move down", (_e, cx) => cx.spawn((cx) => this.run(cx, down))));
       if (current) items.push(this.item(t, "file-current", `Move ${short(current.name, 16)} here`, (_e, cx) => cx.spawn((cx) => this.run(cx, ["file", current.id, f.id]))));
+      // Its rules, each removable with a click (Edit… changes them all).
+      if (f.rules.length) items.push(div().px(10).pt(3).text_size(10.5).text_color(t.dim).child("Rules: click one to remove it"));
+      f.rules.forEach((r, i) =>
+        items.push(this.item(t, `rule-${i}`, h_flex().gap(6).child(div().flex_1().min_w(0).truncate().child(r)).child(div().flex_none().text_color(t.dim).child("✕")), (_e, cx) => cx.spawn((cx) => this.run(cx, withoutRule(f, r))))),
+      );
       items.push(
         this.confirm
           ? this.item(t, "remove-yes", `Remove ${short(f.name, 16)}? Spaces stay`, (_e, cx) => cx.spawn((cx) => this.run(cx, ["remove", f.id])), true)
@@ -602,8 +658,8 @@ export class FolderMenu {
               cx.notify();
             }, true),
       );
-    }
-    const title = f ? f.name : "New folder";
+    } else if (space) items.push(...this.spaceItems(t, state, space));
+    const title = f ? f.name : space ? space.name : "New folder";
     return v_flex()
       .id("root")
       .size_full()

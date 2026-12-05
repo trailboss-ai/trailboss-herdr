@@ -1,6 +1,6 @@
 // node mods/trailboss/spaces/tree.test.mjs
 import assert from "node:assert/strict";
-import { layoutTree, spaceOrder, canMoveInto, subtree, reorder, needsTip, hasUnread } from "./tree.js";
+import { layoutTree, spaceOrder, canMoveInto, subtree, reorder, needsTip, hasUnread, projectRule, withoutRule, fileProjectArgs } from "./tree.js";
 
 const row = (id, status = null) => ({ w: { id, status }, i: 0, g: null, tree: null });
 const rows = [row("a"), row("b", "working"), row("c", "blocked"), row("d"), row("e")];
@@ -86,6 +86,44 @@ assert.equal(needsTip([sp[0]], ps, {}), null);
 assert.equal(needsTip([sp[0]], ps, undefined), null);
 // A folder's rollup carries its spaces, for its tooltip.
 assert.deepEqual(layoutTree(rows, state, placed).items.find((x) => x.folder?.id === "f3").spaces.map((w) => w.id), ["c"]);
+
+// "Always file this project here": the rule from where the space is.
+const home = "/home/sam";
+assert.equal(projectRule("/home/sam/code/acme", null, home), "~/code/acme");
+assert.equal(projectRule("/home/sam/code/acme/", null, home + "/"), "~/code/acme");
+// In a repo: its main checkout, from the space's subfolder or a worktree kept inside it.
+assert.equal(projectRule("/home/sam/code/acme/web", "/home/sam/code/acme/.git", home), "~/code/acme");
+assert.equal(projectRule("/home/sam/code/acme/feat-x", "/home/sam/code/acme/.bare", home), "~/code/acme");
+// A worktree elsewhere, or a bare repo: where the space is.
+assert.equal(projectRule("/home/sam/wt/acme-x", "/home/sam/code/acme/.git", home), "~/wt/acme-x");
+assert.equal(projectRule("/srv/acme", "/srv/acme.git", home), "/srv/acme");
+// Not a prefix by name alone; another machine keeps the full path; home and / take in everything.
+assert.equal(projectRule("/home/sam/code/acme-two", "/home/sam/code/acme/.git", home), "~/code/acme-two");
+assert.equal(projectRule("/home/sam/code/acme", null, null), "/home/sam/code/acme");
+assert.equal(projectRule("/home/sam", null, home), null);
+assert.equal(projectRule("/", null, home), null);
+assert.equal(projectRule(null, null, home), null);
+
+const ruled = {
+  folders: [
+    { id: "f1", rules: ["billing", "~/code/acme"] },
+    { id: "f2", rules: [] },
+    { id: "f3", rules: ["~/code/acme"] },
+  ],
+  spaces: { s1: "f1", s2: null },
+};
+assert.deepEqual(withoutRule(ruled.folders[0], "~/code/acme"), ["edit", "f1", "--no-rules", "--rule", "billing"]);
+assert.deepEqual(withoutRule(ruled.folders[2], "~/code/acme"), ["edit", "f3", "--no-rules"]);
+// Added where chosen, taken off the others, and a space filed by hand (even at the top) let go.
+assert.deepEqual(fileProjectArgs(ruled, "f2", "~/code/acme", "s1"), [
+  ["edit", "f2", "--rule", "~/code/acme"],
+  ["edit", "f1", "--no-rules", "--rule", "billing"],
+  ["edit", "f3", "--no-rules"],
+  ["unfile", "s1"],
+]);
+assert.deepEqual(fileProjectArgs(ruled, "f3", "~/code/acme", "s2").at(-1), ["unfile", "s2"]);
+// Already there and placed by rules: only the other folder's copy goes.
+assert.deepEqual(fileProjectArgs(ruled, "f3", "~/code/acme", "s9"), [["edit", "f1", "--no-rules", "--rule", "billing"]]);
 
 // Unread dots: a space with an unread agent's terminal in any of its tabs.
 assert.equal(hasUnread([sp[0]], ps, ["t2"]), true);
