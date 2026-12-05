@@ -40,7 +40,7 @@ HERE = Path(__file__).resolve().parent
 # itself when it was installed without this script (pkg installs only the mod's folder).
 sys.path.insert(0, str(HERE / "mods" / "trailboss"))
 from setup_mod import (GENERATED, MOD, RECORD, STATUS, add_to_layout, get_cli, hashes, mod_version,  # noqa: E402
-                       read_record, restore_panels, sha256, write_record)
+                       read_record, restore_blocks, restore_panels, sha256, write_record)
 # Both would type resume commands into the same terminals after a reboot.
 REPLACES = "agent-resume-plus"
 # Mods Trailboss replaces with its own views (docs/parity.md), and the view each block becomes.
@@ -158,7 +158,8 @@ def panel(home, shipped, dry, view, give_back):
             continue
         tree = json.loads(f.read_text())
         other = CLASHES.get(view)
-        if not give_back and other and has_mod(tree, other):
+        # Only where there is a panel to swap: a layout with just the other mod's has nothing to skip.
+        if not give_back and other and has_mod(tree, other) and any(has_mod(tree, m) for m in PANELS[view]):
             skipped += 1
             print(f"{f.name}: skipped, it already shows the {other} mod's {view.capitalize()} panel. "
                   f"Take that block out of the layout first to use Trailboss's.")
@@ -229,6 +230,9 @@ def main():
     ap.add_argument("--take-over", action="store_true")
     ap.add_argument("--take-over-spaces", action="store_true")
     ap.add_argument("--give-back-spaces", action="store_true")
+    # Up to 0.1 these gave back the Files and Changes panels; they still do, for anyone following old notes.
+    ap.add_argument("--give-back-files", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--give-back-changes", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
     if a.get_cli:
         return get_cli(dry=a.dry_run)
@@ -244,6 +248,9 @@ def main():
     if a.take_over:
         take_over(home, shipped, dry)
         return
+    if a.give_back_files or a.give_back_changes:
+        restore_panels(a.dry_run)
+        return
     for view in PANELS:
         take, give = getattr(a, f"take_over_{view}"), getattr(a, f"give_back_{view}")
         if take or give:
@@ -255,9 +262,13 @@ def main():
             if f"layout:{f.stem}" in shipped:
                 continue
             tree = json.loads(f.read_text())
-            if n := drop_block(tree):
+            # Panels Trailboss replaced get back what was there, instead of going with its blocks.
+            back = restore_blocks(tree) + swap_panel(tree, "spaces", True)
+            if back:
+                print(f"{dry}{f.name}: {back} panel(s) back to what they were before Trailboss")
+            if dropped := drop_block(tree):
                 print(f"{dry}{f.name}: removed the {MOD} block")
-                if not a.dry_run:
+            if (back or dropped) and not a.dry_run:
                     f.write_text(json.dumps(tree, indent=2) + "\n")
         for section, binds in ours.items():
             for key, action in binds.items():

@@ -290,7 +290,11 @@ def restore_panels(dry=False):
     for f in sorted((home / "layouts").glob("*.json")):
         if f"layout:{f.stem}" in shipped(home):
             continue
-        tree = json.loads(f.read_text())
+        try:
+            tree = json.loads(f.read_text())
+        except ValueError:  # one broken layout mustn't keep the others from being restored
+            print(f"{f.name}: not valid JSON, skipped")
+            continue
         if n := restore_blocks(tree):
             done += n
             print(f"{pre}{f.name}: {n} panel(s) back to what they were before Trailboss")

@@ -118,8 +118,12 @@ with tempfile.TemporaryDirectory() as tmp:
     both = {"type": "row", "children": [spaces_block, {"type": "block", "content": {"mod": "spaces-sidebar"}}]}
     (home / "layouts" / "pt.json").write_text(json.dumps(both))
     (home / "layouts" / "plain.json").write_text(json.dumps({"type": "row", "children": [spaces_block]}))
+    # Only powertools' list, nothing to swap: not reported as skipped.
+    (home / "layouts" / "only.json").write_text(json.dumps({"type": "block", "content": {"mod": "spaces-sidebar"}}))
     out = install("--take-over-spaces")
     assert "pt.json: skipped" in out and "spaces-sidebar" in out, out
+    assert "only.json" not in out, out
+    (home / "layouts" / "only.json").unlink()
     assert json.loads((home / "layouts" / "pt.json").read_text()) == both
     assert json.loads((home / "layouts" / "plain.json").read_text())["children"][0]["content"]["mod"] == "trailboss"
     # Giving back isn't blocked.
@@ -134,21 +138,31 @@ with tempfile.TemporaryDirectory() as tmp:
         {"type": "block", "content": {"mod": "trailboss", "props": {"view": "spaces", "was": "spaces"}}},
     ]}
     (home / "layouts" / "old.json").write_text(json.dumps(old))
+    # A broken layout sorted before it is skipped and named, and doesn't stop the rest.
+    (home / "layouts" / "a-broken.json").write_text("{")
     assert "old.json: 2 panel(s)" in install("--update", "--dry-run")
     assert json.loads((home / "layouts" / "old.json").read_text()) == old
-    assert "old.json: 2 panel(s)" in install("--update")
+    out = install("--update")
+    assert "a-broken.json: not valid JSON, skipped" in out and "old.json: 2 panel(s)" in out and "Updated." in out, out
+    (home / "layouts" / "a-broken.json").unlink()
     kids = json.loads((home / "layouts" / "old.json").read_text())["children"]
     assert [k["content"] for k in kids[:2]] == [{"mod": "files-wrap"}, {"mod": "changes"}], kids
     assert kids[2] == old["children"][2]
     assert any(b.name.startswith("old.") for b in (home / "data" / "trailboss" / "backups").iterdir())
     assert "No panels to restore." in install("--update")
-    (home / "layouts" / "old.json").unlink()
+    # The 0.1 flag still gives them back.
+    (home / "layouts" / "old.json").write_text(json.dumps(old))
+    assert "old.json: 2 panel(s)" in install("--give-back-files")
 
-    # --uninstall removes the record (not on a dry run).
+    # --uninstall gives back every panel Trailboss replaced, spaces too, and removes the record
+    # (not on a dry run).
+    (home / "layouts" / "old.json").write_text(json.dumps(old))
     install("--uninstall", "--dry-run")
-    assert record_path.exists()
+    assert record_path.exists() and json.loads((home / "layouts" / "old.json").read_text()) == old
     out = install("--uninstall")
     assert "remove data/trailboss/install.json" in out, out
     assert not record_path.exists() and not dest.exists()
+    kids = json.loads((home / "layouts" / "old.json").read_text())["children"]
+    assert [k["content"] for k in kids] == [{"mod": "files-wrap"}, {"mod": "changes"}, {"mod": "spaces"}], kids
 
 print("install record: ok")
