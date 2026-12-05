@@ -33,7 +33,7 @@ SOFTWARE.
 ## Herdr: the spaces list
 
 `mods/trailboss/spaces/base.js` is Herdr app's own spaces mod (`defaults/mods/spaces/main.js`
-in [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app), as shipped in herdr-app 0.1.13),
+in [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app), as shipped in herdr-app 0.1.20),
 copied unchanged. It's licensed under the Apache License 2.0, whose text is in
 `mods/trailboss/spaces/LICENSE-APACHE`. `mods/trailboss/spaces/folders.js` extends it, and
 the parts of it that follow `base.js` (ordering spaces, the list and its header) are derived from that
