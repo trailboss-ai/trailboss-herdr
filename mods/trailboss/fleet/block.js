@@ -1,13 +1,13 @@
 import { div, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { exec, theme, openOverlay, notify as post, shared, setShared, home, readTextFile, focused, checking } from "herdr";
+import { exec, theme, openOverlay, notify as post, shared, setShared, home, readTextFile, focused, checking, run } from "herdr";
 import { MOD, ICON, cliStatus, setupStep, tb, plural, money, ymd, short, serve, serveIO } from "../lib.js";
 import { follow, closeIfStalled } from "../serve.js";
 import { quotaRows } from "../usage/quota.js";
 import { toWarn, warning } from "../usage/pace.js";
 import { needsWords, detailsOn, needsByTerminal, NEEDS_KEY, spendNotice } from "./live.js";
 import { toAnnounce, announceText, belongs } from "./send.js";
-import { unreadCount, seenAfterNotice } from "./unread.js";
+import { unreadCount, seenAfterNotice, UNREAD_KEY, unreadTerminals, nextWanting, seenOnFocus, rowIn, knowsUnread, toggleSeenArgs } from "./unread.js";
 
 // The status-bar block: agents running, working / blocked, today's cost and the Claude
 // 5-hour window. It keeps `trailboss` tracking which session runs in which terminal (every
@@ -177,6 +177,41 @@ export class Block {
   shareNeeds(live) {
     const now = needsByTerminal(live);
     if (JSON.stringify(now) !== JSON.stringify(shared(NEEDS_KEY) ?? {})) setShared(NEEDS_KEY, now);
+    const unread = unreadTerminals(live);
+    if (JSON.stringify(unread) !== JSON.stringify(shared(UNREAD_KEY) ?? [])) setShared(UNREAD_KEY, unread);
+  }
+
+  // Alt+Shift+N: the next agent that waits on you or has an unread reply, from the last look.
+  // An unread one is marked seen, as the dashboard's rows do when they focus a terminal.
+  jumpNext() {
+    const r = nextWanting(this.live, focused()?.terminal ?? null);
+    if (!r) {
+      this.notify({ title: "Trailboss", body: "No agent is waiting for you or has an unread reply.", timeout: 4000 });
+      return;
+    }
+    run("pane.focus", { terminal: r.terminal });
+    const seen = r.unread === true ? seenOnFocus(r) : null;
+    if (seen) tb(seen).then(() => (r.unread = false), () => {});
+  }
+
+  // Alt+Shift+U: the focused agent's session read, or unread again (`trailboss seen [--unread]`).
+  async toggleSeen(cx) {
+    const r = rowIn(this.live, focused()?.terminal ?? null);
+    const say = (body, level = "info") => this.notify({ title: "Trailboss", body, level, timeout: 4000 });
+    if (!r) return say("Focus an agent's terminal first, then mark it read or unread.");
+    if (!knowsUnread(r)) return say("This Trailboss doesn't track unread replies; update it to mark them.");
+    const args = toggleSeenArgs(r);
+    if (!args) return say(`Trailboss can't tell which session ${r.where ?? "this agent"} runs yet.`);
+    const who = r.where ?? r.agent;
+    try {
+      const [row] = await tb(args);
+      r.unread = row?.unread ?? !r.unread;
+      say(`${who} marked ${r.unread ? "unread" : "read"}.`, "success");
+    } catch (e) {
+      say(`Couldn't mark ${who}: ${String(e?.message ?? e)}`, "error");
+    }
+    this.shareNeeds(this.live);
+    cx.notify();
   }
 
   // Once per queued message that finished held, with no reaction, or unknown: someone who
