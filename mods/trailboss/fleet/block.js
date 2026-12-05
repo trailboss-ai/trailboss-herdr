@@ -7,7 +7,7 @@ import { quotaRows } from "../usage/quota.js";
 import { toWarn, warning } from "../usage/pace.js";
 import { needsWords, detailsOn, needsByTerminal, NEEDS_KEY, spendNotice } from "./live.js";
 import { toAnnounce, announceText, belongs } from "./send.js";
-import { unreadCount, seenAfterNotice, UNREAD_KEY, unreadTerminals, nextWanting, seenOnFocus, rowIn, knowsUnread, toggleSeenArgs } from "./unread.js";
+import { unreadCount, seenInFront, UNREAD_KEY, unreadTerminals, nextWanting, seenOnFocus, rowIn, knowsUnread, toggleSeenArgs } from "./unread.js";
 
 // The status-bar block: agents running, working / blocked, today's cost and the Claude
 // 5-hour window. It keeps `trailboss` tracking which session runs in which terminal (every
@@ -65,7 +65,6 @@ export class Block {
     this.setup = null; // "Installing…", or why installing failed
     this.loaded = false; // the first poll (which builds the index on a first run) is done
     this.details = false; // the config's notifications.details: say what an agent asks, not just its kind
-    this.notified = {}; // Herdr terminals a notification went to, { terminal: ms }: see markSeen
     this.stream = { streaming: false }; // follow()'s state: streaming while the server's stream is open
     this.following = false;
     this.looked = Promise.resolve(); // looks from the stream, one after another
@@ -88,20 +87,20 @@ export class Block {
     await this.resume(cx, true);
   }
 
-  // Posts a notification; one whose click goes to a terminal records it for markSeen.
   notify(n) {
-    const t = n.action?.name === "pane.focus" ? n.action.args?.terminal : null;
-    if (t) this.notified[t] = Date.now();
     return post(n);
   }
 
-  // A notification's click goes to its terminal with Herdr's own pane.focus, which the mod
-  // doesn't see: when a terminal one went to is in front at a look and its agent's reply is
-  // unread, mark it seen (`trailboss seen`, on a CLI that tracks unread replies).
+  // The agent whose terminal is in front at a look is being read: mark its reply seen
+  // (`trailboss seen`, on a CLI that tracks unread replies) and drop its dot at once.
   markSeen(live) {
-    const { seen, notified } = seenAfterNotice(this.notified, focused()?.terminal ?? null, live, Date.now());
-    this.notified = notified;
-    if (seen) tb(seen).catch(() => {});
+    const seen = seenInFront(focused()?.terminal ?? null, live);
+    if (!seen) return;
+    const r = live.find((x) => x.terminal === seen[1]);
+    tb(seen).then(() => {
+      r.unread = false;
+      this.shareNeeds(this.live);
+    }, () => {});
   }
 
   // Install or update the CLI: only ever on a click.

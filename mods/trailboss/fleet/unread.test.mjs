@@ -16,8 +16,7 @@ import {
   recapArgs,
   readRecap,
   recapTip,
-  NOTIFIED_FOR_MS,
-  seenAfterNotice,
+  seenInFront,
   unreadTerminals,
   nextWanting,
   rowIn,
@@ -103,19 +102,12 @@ assert.equal(recapTip(recap[0]), "Rate limits are in; all tests pass.\nOpus 5.5 
 assert.equal(recapTip({ line: "x", said: null, model: null, context_pct: null, cost_usd: null }), "");
 assert.equal(recapTip(null), "");
 
-// A notification's click focuses with Herdr's own action: the next look marks it seen when
-// that terminal is in front and unread.
-const notified = { t12: now - 60_000, t4: now - 60_000, t2: now - NOTIFIED_FOR_MS - 1 };
-let r = seenAfterNotice(notified, "t12", [api, web], now);
-assert.deepEqual(r.seen, ["seen", "t12"]);
-assert.deepEqual(r.notified, { t4: now - 60_000 }); // t12 done, t2 expired
-r = seenAfterNotice(notified, "t4", [api, web], now); // in front, but read already
-assert.equal(r.seen, null);
-assert.deepEqual(Object.keys(r.notified), ["t12", "t4"]);
-assert.equal(seenAfterNotice({}, "t12", [api], now).seen, null); // no notification for it
-assert.equal(seenAfterNotice(notified, null, [api], now).seen, null);
-assert.equal(seenAfterNotice({ t2: now }, "t2", [old], now).seen, null); // an older CLI
-assert.deepEqual(seenAfterNotice(null, "t12", [api], now), { seen: null, notified: {} });
+// The terminal in front at a look: marked seen when its agent's reply is unread.
+assert.deepEqual(seenInFront("t12", [api, web]), ["seen", "t12"]);
+assert.equal(seenInFront("t4", [api, web]), null); // read already
+assert.equal(seenInFront(null, [api]), null);
+assert.equal(seenInFront("t2", [old]), null); // an older CLI
+assert.equal(seenInFront("t12", null), null);
 
 // The jump key: after the focused terminal, round to the start; only Herdr terminals.
 {
