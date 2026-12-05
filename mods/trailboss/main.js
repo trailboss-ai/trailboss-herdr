@@ -55,16 +55,19 @@ export default class Trailboss extends View {
     this.view = new Kind();
     this.view.init(p, cx);
     // mod.open can't pass props, so Alt+Shift+I sends "trailboss.insights" (Alt+Shift+C
-    // "trailboss.thread", Alt+Shift+F "trailboss.review") instead. Every shown
+    // "trailboss.thread", Alt+Shift+F "trailboss.review", Alt+Shift+N "trailboss.next",
+    // Alt+Shift+U "trailboss.seen") instead. Every shown
     // copy gets it; only the status-bar block (always shown) acts, so it opens once.
     // ponytail: no block in the layout means no key; the dashboard button still works.
     if (Kind === Block) {
-      cx.spawn(async () => {
+      cx.spawn(async (cx) => {
         for (;;) {
           const c = await nextCommand();
           if (c === "insights") openInsights();
           else if (c === "thread") openThread();
           else if (c === "review") openAsked();
+          else if (c === "next") this.view.jumpNext();
+          else if (c === "seen") cx.spawn((cx) => this.view.toggleSeen(cx));
         }
       });
     }

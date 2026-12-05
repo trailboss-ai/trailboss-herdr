@@ -1,6 +1,6 @@
 // node mods/trailboss/spaces/tree.test.mjs
 import assert from "node:assert/strict";
-import { layoutTree, spaceOrder, canMoveInto, subtree, reorder, needsTip } from "./tree.js";
+import { layoutTree, spaceOrder, canMoveInto, subtree, reorder, needsTip, hasUnread } from "./tree.js";
 
 const row = (id, status = null) => ({ w: { id, status }, i: 0, g: null, tree: null });
 const rows = [row("a"), row("b", "working"), row("c", "blocked"), row("d"), row("e")];
@@ -86,5 +86,12 @@ assert.equal(needsTip([sp[0]], ps, {}), null);
 assert.equal(needsTip([sp[0]], ps, undefined), null);
 // A folder's rollup carries its spaces, for its tooltip.
 assert.deepEqual(layoutTree(rows, state, placed).items.find((x) => x.folder?.id === "f3").spaces.map((w) => w.id), ["c"]);
+
+// Unread dots: a space with an unread agent's terminal in any of its tabs.
+assert.equal(hasUnread([sp[0]], ps, ["t2"]), true);
+assert.equal(hasUnread([sp[1]], ps, ["t2"]), false);
+assert.equal(hasUnread(sp, ps, ["t3"]), true);
+assert.equal(hasUnread(sp, ps, []), false);
+assert.equal(hasUnread(sp, ps, undefined), false);
 
 console.log("spaces tree: ok");

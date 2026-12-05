@@ -11,8 +11,9 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, panes, machines, run, theme, shared, setShared, openOverlay, closeOverlay, notify, focused, layout } from "herdr";
 import Spaces from "./base.js";
 import { tb, short, err } from "../lib.js";
-import { layoutTree, spaceOrder, canMoveInto, reorder, needsTip } from "./tree.js";
+import { layoutTree, spaceOrder, canMoveInto, reorder, needsTip, hasUnread } from "./tree.js";
 import { NEEDS_KEY } from "../fleet/live.js";
+import { UNREAD_KEY } from "../fleet/unread.js";
 
 export const STATE = "trailboss.folders"; // the last `trailboss --json folders`, for every view
 export const FOCUS = "trailboss.focus"; // a folder id shown alone, or null
@@ -35,6 +36,9 @@ const statusMark = (st, t) =>
   : st === "idle" ? div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim)
   : st ? div().size(7).mx(3).flex_none().rounded(4).bg(t[st] ?? t.dim)
   : div().size(7).mx(3).flex_none();
+
+// An accent dot where an agent has a reply you haven't read (from the status-bar block's look).
+const unreadDot = (id, t) => div().id(`unread-${id}`).size(6).flex_none().rounded(3).bg(t.accent).tooltip("Unread reply");
 
 // The status mark, with why its agents need you on hover (from the status-bar block's look).
 const markWithTip = (id, st, t, tip) =>
@@ -227,6 +231,7 @@ export class FolderSpaces extends Spaces {
           .when(!tree, (el) => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?")))
           .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          .when(this.unread([w]), (el) => el.child(unreadDot(w.id, t)))
           .child(markWithTip(w.id, w.status, t, this.needsTip([w]))),
       );
   }
@@ -235,6 +240,12 @@ export class FolderSpaces extends Spaces {
   needsTip(list, named = false) {
     const needs = shared(NEEDS_KEY);
     return needs && Object.keys(needs).length ? needsTip(list, panes(), needs, named) : null;
+  }
+
+  // Whether these spaces hold an agent with an unread reply.
+  unread(list) {
+    const u = shared(UNREAD_KEY);
+    return Boolean(u?.length) && hasUnread(list, panes(), u);
   }
 
   filedRow(x, t) {
@@ -331,6 +342,7 @@ export class FolderSpaces extends Spaces {
       .child(div().size(10).rounded(3).flex_none().bg(fill))
       .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(f.name))
       .when(working > 0, (el) => el.child(div().flex_none().text_size(11).text_color(t.working).child(`${working} working`)))
+      .when(f.folded && this.unread(inside), (el) => el.child(unreadDot(`f-${f.id}`, t)))
       // Folded, its spaces' most urgent status, marked as on their rows.
       .when(f.folded && Boolean(status), (el) => el.child(markWithTip(`f-${f.id}`, status, t, tip())))
       .when(!f.folded && needs, (el) =>

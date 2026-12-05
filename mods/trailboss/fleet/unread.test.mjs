@@ -18,6 +18,10 @@ import {
   recapTip,
   NOTIFIED_FOR_MS,
   seenAfterNotice,
+  unreadTerminals,
+  nextWanting,
+  rowIn,
+  toggleSeenArgs,
 } from "./unread.js";
 
 const now = 1_790_850_000_000;
@@ -112,5 +116,31 @@ assert.equal(seenAfterNotice({}, "t12", [api], now).seen, null); // no notificat
 assert.equal(seenAfterNotice(notified, null, [api], now).seen, null);
 assert.equal(seenAfterNotice({ t2: now }, "t2", [old], now).seen, null); // an older CLI
 assert.deepEqual(seenAfterNotice(null, "t12", [api], now), { seen: null, notified: {} });
+
+// The jump key: after the focused terminal, round to the start; only Herdr terminals.
+{
+  const a = { agent: "claude", terminal: "t1", status: "idle", unread: true };
+  const b = { agent: "codex", terminal: "t2", status: "working", unread: false };
+  const c = { agent: "claude", terminal: "t3", status: "blocked", unread: false };
+  const d = { agent: "pi", terminal: "t4", status: "idle", unread: false, needs: "Run a command" };
+  const away = { agent: "claude", terminal: "x1", host: "vscode", status: "blocked" };
+  const live = [a, b, away, c, d];
+  assert.equal(nextWanting(live, "t1"), c);
+  assert.equal(nextWanting(live, "t3"), d);
+  assert.equal(nextWanting(live, "t4"), a);
+  assert.equal(nextWanting(live, "t2"), c);
+  assert.equal(nextWanting(live, null), a); // nothing focused: the first
+  assert.equal(nextWanting([a, b], "t1"), a); // the only one, focused already
+  assert.equal(nextWanting([b, away], "t2"), null);
+  assert.equal(nextWanting(null, "t1"), null);
+  assert.deepEqual(unreadTerminals([d, a, b, away, { ...a }, { ...away, unread: true }]), ["t1"]);
+
+  // The read / unread key.
+  assert.equal(rowIn(live, "t3"), c);
+  assert.equal(rowIn(live, "x1"), null);
+  assert.equal(rowIn(live, null), null);
+  assert.deepEqual(toggleSeenArgs(a), ["seen", "t1"]);
+  assert.deepEqual(toggleSeenArgs(b), ["seen", "t2", "--unread"]);
+}
 
 console.log("unread.test.mjs: ok");
