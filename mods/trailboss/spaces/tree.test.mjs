@@ -1,6 +1,6 @@
 // node mods/trailboss/spaces/tree.test.mjs
 import assert from "node:assert/strict";
-import { layoutTree, spaceOrder, canMoveInto, subtree, reorder, needsTip, projectRule, withoutRule, fileProjectArgs } from "./tree.js";
+import { layoutTree, spaceOrder, canMoveInto, subtree, reorder, needsTip, hasUnread, projectRule, withoutRule, fileProjectArgs } from "./tree.js";
 
 const row = (id, status = null) => ({ w: { id, status }, i: 0, g: null, tree: null });
 const rows = [row("a"), row("b", "working"), row("c", "blocked"), row("d"), row("e")];
@@ -124,5 +124,12 @@ assert.deepEqual(fileProjectArgs(ruled, "f2", "~/code/acme", "s1"), [
 assert.deepEqual(fileProjectArgs(ruled, "f3", "~/code/acme", "s2").at(-1), ["unfile", "s2"]);
 // Already there and placed by rules: only the other folder's copy goes.
 assert.deepEqual(fileProjectArgs(ruled, "f3", "~/code/acme", "s9"), [["edit", "f1", "--no-rules", "--rule", "billing"]]);
+
+// Unread dots: a space with an unread agent's terminal in any of its tabs.
+assert.equal(hasUnread([sp[0]], ps, ["t2"]), true);
+assert.equal(hasUnread([sp[1]], ps, ["t2"]), false);
+assert.equal(hasUnread(sp, ps, ["t3"]), true);
+assert.equal(hasUnread(sp, ps, []), false);
+assert.equal(hasUnread(sp, ps, undefined), false);
 
 console.log("spaces tree: ok");

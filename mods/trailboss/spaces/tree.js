@@ -49,6 +49,17 @@ export function needsTip(spaces, panes, needs, named = false) {
   return lines.length ? [...new Set(lines)].join("\n") : null;
 }
 
+// Whether any of these spaces holds a terminal whose agent has an unread reply, from the
+// shared list of such terminals the status-bar block keeps.
+export function hasUnread(spaces, panes, unread) {
+  if (!unread?.length) return false;
+  const ts = new Set(unread);
+  return (spaces ?? []).some((s) => {
+    const tabs = new Set((s.tabs ?? []).map((c) => c.id));
+    return (panes ?? []).some((p) => p.terminal && tabs.has(p.tab) && ts.has(p.terminal));
+  });
+}
+
 // Items to draw, top to bottom: {kind: "folder", folder, depth, count, working, needs, status, spaces} and
 // {kind: "space", row, depth, folder}; `rest`: rows in no folder (none when focused).
 // `focus`: a folder id to show alone.

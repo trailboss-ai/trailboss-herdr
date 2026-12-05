@@ -79,3 +79,31 @@ export function seenAfterNotice(notified, focusedTerminal, live, now = Date.now(
   delete kept[focusedTerminal];
   return { seen: seenArgs(focusedTerminal), notified: kept };
 }
+
+// Shared state the status-bar block keeps for the spaces sidebar's unread dots: the Herdr
+// terminals whose agent has an unread reply, sorted.
+export const UNREAD_KEY = "trailboss.unread";
+const inHerdr = (r) => Boolean(r?.terminal) && (r.host ?? "herdr") === "herdr";
+export const unreadTerminals = (live) => [...new Set((live ?? []).filter((r) => r?.agent && r.unread === true && inHerdr(r)).map((r) => r.terminal))].sort();
+
+// Whether a row wants you: it waits on you, or has an unread reply.
+const wantsYou = (r) => r?.agent && (r.status === "blocked" || Boolean(r.needs) || r.unread === true);
+
+// The next agent in a Herdr terminal that wants you, after the focused terminal in `live`'s
+// order and round to the start; null when none does. The focused one comes last, so a lone
+// one is still found.
+export function nextWanting(live, focusedTerminal) {
+  const rows = (live ?? []).filter(inHerdr);
+  const at = rows.findIndex((r) => r.terminal === focusedTerminal);
+  for (let k = 1; k <= rows.length; k++) {
+    const r = rows[(at + k) % rows.length];
+    if (wantsYou(r)) return r;
+  }
+  return null;
+}
+
+// The agent row in a Herdr terminal, for the read / unread key; null when none.
+export const rowIn = (live, terminal) => (terminal ? ((live ?? []).find((r) => r?.agent && inHerdr(r) && r.terminal === terminal) ?? null) : null);
+
+// The read / unread key's `seen` for a row: unread → seen, else → seen --unread.
+export const toggleSeenArgs = (r) => seenArgs(sessionArg(r), r?.unread !== true);

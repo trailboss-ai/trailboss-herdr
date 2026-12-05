@@ -14,11 +14,11 @@ export function toWarn(rows, warned, nowS) {
   return { warn, warned: keep };
 }
 
-// "Claude 5h limit in ~40m at this pace".
+// "Claude 5h limit: on pace for 130% before it resets".
 export function warning(q) {
   const name = q.provider[0].toUpperCase() + q.provider.slice(1);
   return {
-    title: `${name} ${q.window} limit ${q.limit_in ? `in ~${q.limit_in}` : "soon"} at this pace`,
-    body: `${q.used} used, on pace for ${Math.round(q.pace_percent)}%; resets in ${q.resets_in ?? "?"}`,
+    title: `${name} ${q.window} limit: on pace for ${Math.round(q.pace_percent)}% before it resets`,
+    body: `${Math.round(q.used_percent ?? 0)}% used; resets in ${q.resets_in ?? "?"}`,
   };
 }
