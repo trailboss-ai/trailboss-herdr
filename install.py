@@ -107,6 +107,15 @@ def take_over_blocks(node):
 
 # Herdr's own panels (or clones of them) that trailboss's agent-aware views can replace.
 PANELS = {"files": ("files", "files-wrap"), "changes": ("changes", "changes-wrap"), "spaces": ("spaces",)}
+# Other mods' versions of the same panel (herdr-powertools'): a layout showing one would get two.
+CLASHES = {"files": "file-explorer", "spaces": "spaces-sidebar"}
+
+
+def has_mod(node, name):
+    if isinstance(node, dict):
+        c = node.get("content")
+        return (isinstance(c, dict) and c.get("mod") == name) or any(has_mod(v, name) for v in node.values())
+    return isinstance(node, list) and any(has_mod(v, name) for v in node)
 
 
 def swap_panel(node, view, give_back):
@@ -132,11 +141,17 @@ def panel(home, shipped, dry, view, give_back):
     if not (home / "mods" / MOD).exists():
         sys.exit("Install Trailboss first.")
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    done = 0
+    done = skipped = 0
     for f in sorted((home / "layouts").glob("*.json")):
         if f"layout:{f.stem}" in shipped:
             continue
         tree = json.loads(f.read_text())
+        other = CLASHES.get(view)
+        if not give_back and other and has_mod(tree, other):
+            skipped += 1
+            print(f"{f.name}: skipped, it already shows the {other} mod's {view.capitalize()} panel. "
+                  f"Take that block out of the layout first to use Trailboss's.")
+            continue
         if n := swap_panel(tree, view, give_back):
             done += n
             name = view.capitalize()
@@ -147,7 +162,7 @@ def panel(home, shipped, dry, view, give_back):
                 backups.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(f, backups / f"{f.stem}.{stamp}.json")
                 f.write_text(json.dumps(tree, indent=2) + "\n")
-    if not done:
+    if not done and not skipped:
         print(f"No {view.capitalize()} panel to swap in your layouts." if not give_back else "Nothing to give back.")
 
 

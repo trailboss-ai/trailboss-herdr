@@ -68,6 +68,8 @@ Files open in a **multi-tab editor** pane beside the terminal. It works alongsid
 
 Local folders only.
 
+A layout that already shows another mod's Files or spaces panel ([herdr-powertools](https://github.com/stefanoginella/herdr-powertools)' `file-explorer` or `spaces-sidebar`) is skipped and named, so you never get two; take that block out of the layout first to use Trailboss's.
+
 ## Spaces with folders (opt-in)
 
 ```sh

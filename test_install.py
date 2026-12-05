@@ -97,6 +97,20 @@ with tempfile.TemporaryDirectory() as tmp:
     install("--update")
     assert json.loads(record_path.read_text())["keys"] == {"global": ours}
 
+    # --take-over-files skips a layout that already shows powertools' file-explorer, and swaps the rest.
+    files_block = {"type": "block", "content": {"mod": "files"}}
+    both = {"type": "row", "children": [files_block, {"type": "block", "content": {"mod": "file-explorer"}}]}
+    (home / "layouts" / "pt.json").write_text(json.dumps(both))
+    (home / "layouts" / "plain.json").write_text(json.dumps({"type": "row", "children": [files_block]}))
+    out = install("--take-over-files")
+    assert "pt.json: skipped" in out and "file-explorer" in out, out
+    assert json.loads((home / "layouts" / "pt.json").read_text()) == both
+    assert json.loads((home / "layouts" / "plain.json").read_text())["children"][0]["content"]["mod"] == "trailboss"
+    # Giving back isn't blocked.
+    assert "plain.json" in install("--give-back-files")
+    for name in ("pt", "plain"):
+        (home / "layouts" / f"{name}.json").unlink()
+
     # --uninstall removes the record (not on a dry run).
     install("--uninstall", "--dry-run")
     assert record_path.exists()
