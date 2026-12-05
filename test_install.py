@@ -222,4 +222,15 @@ with tempfile.TemporaryDirectory() as tmp:
     assert json.loads((home / "layouts" / "bar.json").read_text())["children"] == [
         {"id": "work-bottom", "type": "row", "size": {"px": 8}, "children": []}]
 
+    # A Herdr older than the mod needs is refused before anything is copied; one that doesn't
+    # say its version (the stand-in above) isn't.
+    old_bin = tmp / "old-bin"
+    old_bin.mkdir()
+    (old_bin / "herdr-app").write_text('#!/bin/sh\n[ "$1" = --version ] && echo "herdr-app 0.1.19"\nexit 0\n')
+    (old_bin / "herdr-app").chmod(0o755)
+    r = subprocess.run([sys.executable, str(HERE / "install.py")], capture_output=True, text=True,
+                       env={**env, "PATH": f"{old_bin}{os.pathsep}{env['PATH']}"})
+    assert r.returncode != 0 and "Herdr 0.1.19 is too old" in r.stderr and "0.1.20" in r.stderr, r
+    assert not dest.exists()
+
 print("install record: ok")

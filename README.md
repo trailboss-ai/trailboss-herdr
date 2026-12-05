@@ -4,7 +4,7 @@ A [Herdr](https://herdr.dev) mod: Trailboss in the status bar and a dashboard on
 
 ## Install
 
-It needs Herdr 0.1.20 or later.
+It needs Herdr 0.1.20 or later: the installer refuses an older one. (Herdr's package manager can't check this, so an older Herdr installing it that way fails to load the mod.)
 
 ```sh
 git clone https://github.com/trailboss-ai/trailboss-herdr && cd trailboss-herdr
