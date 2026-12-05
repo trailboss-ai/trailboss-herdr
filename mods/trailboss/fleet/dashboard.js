@@ -2,7 +2,7 @@ import { div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, notify, run, shared, setShared } from "herdr";
 import { liveTree, liveList } from "./tree.js";
-import { openReview } from "./review.js";
+import { openReview, reviewFromBlock } from "./review.js";
 import { statusFor, modelParts, contextText, turnText, loadParts, backgroundText, backgroundTip, quietText, rowToggles, markers, alertText, alertTip, CONTEXT_WARN } from "./live.js";
 import { isBoard, boardRows, boardLines, moreText, moreTip, groupTone } from "./board.js";
 import {
@@ -987,7 +987,12 @@ export class Dashboard {
                   .tooltip(`What each agent session changed in ${g.folder}, with undo`)
                   .on_click((_e, cx) => {
                     cx.stop_propagation();
-                    openReview(g.folder);
+                    // As Insights ↗: through the block, which outlives the dashboard; without
+                    // one, open it here and stay open.
+                    if (this.inLayout) {
+                      reviewFromBlock(g.folder);
+                      closeOverlay(this.overlay);
+                    } else openReview(g.folder);
                   })
                   .child("Changes ↗"),
               ),

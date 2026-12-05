@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list } from "gpui-base";
-import { exec, theme, settings, closeOverlay, openOverlay, focused, panes, spaces, notify } from "herdr";
+import { exec, theme, settings, closeOverlay, openOverlay, focused, panes, spaces, notify, run, shared, setShared } from "herdr";
 import { tb, err, short, age } from "../lib.js";
 
 // Agent changes (a window: Alt+Shift+F, or a Live folder heading's "Changes ↗"): the
@@ -26,6 +26,23 @@ export async function openReview(folder = here()) {
   const top = await exec("git", ["-C", folder, "rev-parse", "--show-toplevel"]).catch(() => null);
   const root = top?.code === 0 ? top.stdout.trim() : folder;
   openOverlay({ mod: "trailboss", props: { view: "review", root }, kind: "window", key: "trailboss-review", width: 1000, height: 700 });
+}
+
+// From the dashboard, the status-bar block opens the window (as Alt+Shift+F does), so the
+// dashboard can close at once: closing it right after it opened a window would strand the
+// window's first CLI call, as with Insights ↗. A command carries no arguments, so the folder
+// waits in shared state; the block takes it when the command arrives.
+const ASK = "trailboss.review.ask";
+
+export function reviewFromBlock(folder) {
+  setShared(ASK, { folder, at: Date.now() });
+  run("trailboss.review");
+}
+
+export function reviewAsked() {
+  const a = shared(ASK);
+  if (a) setShared(ASK, null);
+  return a && Date.now() - a.at < 10000 ? a.folder : undefined;
 }
 
 const AGENT_COLORS = { claude: "#d4704f", codex: "#3f86e0", opencode: "#8f6fe0", pi: "#3fb27f" };

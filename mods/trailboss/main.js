@@ -6,7 +6,7 @@ import { QuotaStrip, QuotaDetail, QuotaPicker } from "./usage/quota.js";
 import { Sessions, SessionAgents } from "./fleet/sessions.js";
 import { Stats } from "./usage/stats.js";
 import { Insights, openInsights } from "./usage/insights.js";
-import { Review, openReview } from "./fleet/review.js";
+import { Review, openReview, reviewAsked } from "./fleet/review.js";
 import { Moved } from "./fleet/moved.js";
 import { FolderSpaces, FolderMenu, FolderEdit } from "./spaces/folders.js";
 import { Thread, openThread } from "./fleet/thread.js";
@@ -64,7 +64,7 @@ export default class Trailboss extends View {
           const c = await nextCommand();
           if (c === "insights") openInsights();
           else if (c === "thread") openThread();
-          else if (c === "review") openReview();
+          else if (c === "review") openReview(reviewAsked());
         }
       });
     }
