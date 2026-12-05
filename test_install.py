@@ -104,6 +104,26 @@ with tempfile.TemporaryDirectory() as tmp:
     saved = {b.name.split(".")[0] for b in (home / "data" / "trailboss" / "backups").iterdir()}
     assert {"files-old", "main"} <= saved, saved
 
+    # Herdr's package manager updated the mod since the record (another version, other files):
+    # nothing counts as changed by hand, and --update installs this version over it.
+    (dest / "mod.json").write_text(json.dumps({**json.loads((SRC / "mod.json").read_text()), "version": "9.9.9"}))
+    (dest / "lib.js").write_text("// from the package manager\n")
+    out = install("--update")
+    assert "install record is for" in out and "keep, changed since install" not in out, out
+    assert sha(dest / "lib.js") == sha(SRC / "lib.js") and sha(dest / "mod.json") == sha(SRC / "mod.json")
+    assert json.loads(record_path.read_text())["version"] == json.loads((SRC / "mod.json").read_text())["version"]
+    # It can't tell those from changes by hand (cli.js, changed above), so the folder was saved first.
+    saved = [b for b in (home / "data" / "trailboss" / "backups").iterdir() if b.name.startswith("mod-trailboss-9.9.9.")]
+    assert len(saved) == 1 and (saved[0] / "cli.js").read_text() == "// changed by hand\n", saved
+    # A record with no version can't tell: a changed file is kept, as before.
+    rec = json.loads(record_path.read_text())
+    del rec["version"]
+    record_path.write_text(json.dumps(rec))
+    (dest / "lib.js").write_text("// changed by hand\n")
+    out = install("--update")
+    assert "keep, changed since install: lib.js" in out and "install record is for" not in out, out
+    assert (dest / "lib.js").read_text() == "// changed by hand\n"
+
     # A file removed by hand comes back.
     (dest / "lib.js").unlink()
     install("--update")
