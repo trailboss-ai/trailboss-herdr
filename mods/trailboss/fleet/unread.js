@@ -67,17 +67,11 @@ export function recapTip(rc) {
   return [rc.said, runs.join(" · ")].filter(Boolean).join("\n");
 }
 
-// Notifications the block posted for a Herdr terminal, { terminal: ms }: a click focuses it
-// with Herdr's own `pane.focus`, which the mod can't follow, so the block's next look marks it
-// seen if that terminal is in front and unread. Each is kept an hour.
-export const NOTIFIED_FOR_MS = 60 * 60_000;
-export function seenAfterNotice(notified, focusedTerminal, live, now = Date.now()) {
-  const kept = {};
-  for (const [t, at] of Object.entries(notified ?? {})) if (now - at < NOTIFIED_FOR_MS) kept[t] = at;
-  const row = focusedTerminal && kept[focusedTerminal] != null ? (live ?? []).find((r) => r.terminal === focusedTerminal && (r.host ?? "herdr") === "herdr") : null;
-  if (row?.unread !== true) return { seen: null, notified: kept };
-  delete kept[focusedTerminal];
-  return { seen: seenArgs(focusedTerminal), notified: kept };
+// The Herdr terminal in front at a look: its agent's unread reply is being read, however you
+// got there (a click, a notification, Herdr's own keys), so mark it seen.
+export function seenInFront(focusedTerminal, live) {
+  const row = focusedTerminal ? (live ?? []).find((r) => r.terminal === focusedTerminal && (r.host ?? "herdr") === "herdr") : null;
+  return row?.unread === true ? seenArgs(focusedTerminal) : null;
 }
 
 // Shared state the status-bar block keeps for the spaces sidebar's unread dots: the Herdr
