@@ -188,7 +188,7 @@ export class Dashboard {
             .slice(0, 40);
         }
       } else if (tab === "Usage") {
-        const by = this.usageBy ?? "day";
+        const by = (this.usageLoaded = this.usageBy ?? "day");
         this.rows.Usage = byCost(await tb(["usage", "--by", by, "--since", daysAgo(13)]), by);
         this.rows.Models = await tb(["usage", "--by", "model", "--since", daysAgo(29)]);
         this.rows.Plans = await tb(["plans"]);
@@ -220,6 +220,9 @@ export class Dashboard {
     // Typing during a search is dropped by the loading guard above; catch up now.
     if (tab === "Sessions" && !this.errors.Sessions && this.input.value().trim() !== this.query)
       cx.spawn((cx) => this.load(cx, "Sessions"));
+    // Likewise a Usage breakdown picked while the last one was loading.
+    if (tab === "Usage" && !this.errors.Usage && (this.usageBy ?? "day") !== this.usageLoaded)
+      cx.spawn((cx) => this.load(cx, "Usage"));
   }
 
   show(tab, cx) {
