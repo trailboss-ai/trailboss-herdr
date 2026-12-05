@@ -85,6 +85,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert {k: v for k, v in after["files"].items() if k != "cli.js"} == \
            {k: v for k, v in files.items() if k != "cli.js"}
 
+    # A changed file the new version can't run with isn't kept: one it no longer has, and a
+    # main.js importing a file it no longer has. Both go to the backups; cli.js is still kept.
+    (dest / "files").mkdir(exist_ok=True)
+    (dest / "files" / "old.js").write_text("// changed by hand\n")
+    rec = json.loads(record_path.read_text())
+    rec["files"]["files/old.js"] = "0" * 64
+    record_path.write_text(json.dumps(rec))
+    (dest / "main.js").write_text('import { Files } from "./files/old.js";\n')
+    out = install("--update")
+    assert "not kept" in out and "files/old.js" in out and "main.js" in out, out
+    assert "keep, changed since install: cli.js" in out, out
+    assert sha(dest / "main.js") == sha(SRC / "main.js") and not (dest / "files" / "old.js").exists()
+    assert "files/old.js" not in json.loads(record_path.read_text())["files"]
+    saved = {b.name.split(".")[0] for b in (home / "data" / "trailboss" / "backups").iterdir()}
+    assert {"files-old", "main"} <= saved, saved
+
     # A file removed by hand comes back.
     (dest / "lib.js").unlink()
     install("--update")

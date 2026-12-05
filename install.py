@@ -28,6 +28,7 @@ Adapted from herdr-agent-resume-plus's installer (same author, MIT).
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -56,6 +57,20 @@ def changed_by_hand(dest, record):
         return []
     return [rel for rel, want in sorted(files.items())
             if (dest / rel).is_file() and sha256(dest / rel) != want]
+
+
+IMPORT = re.compile(r"""(?:\bfrom|\bimport)\s*\(?\s*["'](\.\.?/[^"']+)["']""")
+
+
+def fits(src, rel, text):
+    """Whether a hand-changed file `rel` can stay in the new version `src`: the new version still
+    has it, and every relative import in it (a .js file's) names a file the new version has."""
+    if not (src / rel).is_file():
+        return False
+    if not rel.endswith((".js", ".mjs")):
+        return True
+    base = Path(rel).parent
+    return all((src / os.path.normpath(base / spec)).is_file() for spec in IMPORT.findall(text))
 
 
 def herdr(*args):
@@ -282,10 +297,23 @@ def main():
     record = read_record(home) if a.update else {}
     # Files changed by hand since the last install are kept, not copied over.
     keep = changed_by_hand(dest, record) if a.update else []
+    src = HERE / "mods" / MOD
+    # A kept file the new mod can't run with (gone from it, or importing a file that is) would
+    # stop the mod loading: it goes to the backups instead, and the new version is installed.
+    drop = [rel for rel in keep if not fits(src, rel, (dest / rel).read_text(errors="replace"))]
+    keep = [rel for rel in keep if rel not in drop]
     if keep:
         print(f"{dry}keep, changed since install: {', '.join(keep)}")
+    if drop:
+        backups = home / "data" / MOD / "backups"
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        print(f"{dry}not kept, changed since install but the new version has no place for it "
+              f"(your copy goes to data/{MOD}/backups/): {', '.join(drop)}")
+        if not a.dry_run:
+            backups.mkdir(parents=True, exist_ok=True)
+            for rel in drop:
+                shutil.copy2(dest / rel, backups / f"{rel.replace('/', '-')}.{stamp}")
     print(f"{dry}copy mods/{MOD}")
-    src = HERE / "mods" / MOD
     if not a.dry_run:
         kept = {rel: (dest / rel).read_bytes() for rel in keep}
         if dest.exists():
