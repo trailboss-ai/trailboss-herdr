@@ -27,6 +27,9 @@ with tempfile.TemporaryDirectory() as tmp:
         (bin_ / name).write_text("#!/bin/sh\nexit 0\n")
         (bin_ / name).chmod(0o755)
     (home / "layouts").mkdir(parents=True)
+    # Herdr's own mods and a wrapper, installed: panels given back go to them.
+    for m in ("files", "changes", "spaces", "sheet-side", "files-wrap"):
+        (home / "mods" / m).mkdir(parents=True)
     status = {"id": "status", "type": "block", "content": {"mod": "workspace-status"}, "size": {"px": 28}}
     (home / "layouts" / "mine.json").write_text(json.dumps({"type": "column", "children": [status]}))
     (home / "shared.json").write_text(json.dumps({"layout": "mine"}))
@@ -163,6 +166,21 @@ with tempfile.TemporaryDirectory() as tmp:
     assert kids[2] == old["children"][2]
     assert any(b.name.startswith("old.") for b in (home / "data" / "trailboss" / "backups").iterdir())
     assert "No panels to restore." in install("--update")
+    # A recorded panel no longer installed (a wrapper since removed) gives way to Herdr's own.
+    gone = {"type": "row", "children": [
+        {"type": "block", "content": {"mod": "trailboss", "props": {"view": "files", "was": "files-wrap"}}},
+        {"type": "block", "content": {"mod": "trailboss", "props": {"view": "changes", "was": "changes-wrap"}}},
+        {"type": "block", "content": {"mod": "trailboss", "props": {"view": "spaces", "was": "space-folders"}}},
+    ]}
+    (home / "layouts" / "gone.json").write_text(json.dumps(gone))
+    (home / "mods" / "files-wrap").rmdir()
+    install("--update")
+    install("--give-back-spaces")
+    kids = json.loads((home / "layouts" / "gone.json").read_text())["children"]
+    assert [k["content"] for k in kids] == [{"mod": "files"}, {"mod": "changes"}, {"mod": "spaces"}], kids
+    (home / "layouts" / "gone.json").unlink()
+    (home / "mods" / "files-wrap").mkdir()
+
     # The 0.1 flag still gives them back.
     (home / "layouts" / "old.json").write_text(json.dumps(old))
     assert "old.json: 2 panel(s)" in install("--give-back-files")

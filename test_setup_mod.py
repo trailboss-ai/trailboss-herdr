@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "mods" / "trailboss"))
-from setup_mod import add_block, add_bottom, asset, has_mod, hashes, place_block, restore_blocks, version_tuple  # noqa: E402
+from setup_mod import add_block, add_bottom, asset, given_back, has_mod, hashes, place_block, restore_blocks, version_tuple  # noqa: E402
 
 # Which release a machine gets.
 assert asset("linux", "x86_64") == "trailboss-x86_64-unknown-linux-musl"
@@ -57,6 +57,18 @@ assert [b["content"] for b in s["children"][1]["children"][1]["children"]] == [
     {"mod": "files", "props": {"bare": True}}, {"mod": "changes", "props": {"bare": True}}]
 plain = {"type": "column", "children": [{"type": "block", "content": {"mod": "trailboss", "props": {"view": "files", "was": "files-wrap"}}}]}
 assert restore_blocks(plain) == 1 and plain["children"][0]["content"] == {"mod": "files-wrap"}
+
+# The recorded mod while installed, with its props; else Herdr's own, named as the view, without them.
+on = lambda mod: mod in ("files", "sheet-side")  # noqa: E731
+assert given_back({"was": "sheet-side", "was_props": {"part": "spaces"}}, "spaces", on) == ("sheet-side", {"part": "spaces"})
+assert given_back({"was": "files-wrap"}, "files", on) == ("files", None)
+assert given_back({"was": "space-folders", "was_props": {"x": 1}}, "spaces", on) == ("spaces", None)
+assert given_back({"was": "files-wrap"}, "files") == ("files-wrap", None), "nothing to check against: as recorded"
+assert given_back({}, "changes", on) == ("changes", None)
+s = sheet()
+s["children"][1]["children"][1]["children"][0]["content"]["props"]["was"] = "files-wrap"
+assert restore_blocks(s, installed=on) == 2
+assert s["children"][1]["children"][1]["children"][0]["content"] == {"mod": "files", "props": {"bare": True}}
 
 # add-block on Herdr's own layout clones it (dry run: nothing written).
 with tempfile.TemporaryDirectory() as home:
