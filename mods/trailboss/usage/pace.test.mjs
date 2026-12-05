@@ -21,4 +21,5 @@ assert.deepEqual(warning(row(130)), {
   title: "Claude 5h limit: on pace for 130% before it resets",
   body: "62% used; resets in 2h 10m",
 });
+assert.equal(warning({ ...row(130), limit_in: "40m" }).title, "Claude 5h limit in ~40m at this pace");
 console.log("pace.test.mjs: ok");
