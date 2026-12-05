@@ -609,7 +609,8 @@ export class FolderMenu {
             cx.notify();
           })]
         : []),
-      this.item(t, "herdr", "Worktrees, close…", herdrMenu),
+      this.item(t, "close", "Close", () => (this.close(), run("space.close", { id: space.id }))),
+      this.item(t, "herdr", "More…", herdrMenu),
     ];
   }
 
