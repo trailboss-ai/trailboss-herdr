@@ -41,7 +41,7 @@ HERE = Path(__file__).resolve().parent
 # itself when it was installed without this script (pkg installs only the mod's folder).
 sys.path.insert(0, str(HERE / "mods" / "trailboss"))
 from setup_mod import (BOTTOM, BOTTOM_PX, GENERATED, MARGIN_PX, MOD, RECORD, STATUS, add_to_layout, get_cli, hashes, mod_version,  # noqa: E402
-                       given_back, installed_in, read_record, restore_blocks, restore_panels, sha256, write_record)
+                       given_back, installed_in, read_record, restore_blocks, restore_panels, sha256, version_tuple, write_record)
 # Both would type resume commands into the same terminals after a reboot.
 REPLACES = "agent-resume-plus"
 # Mods Trailboss replaces with its own views (docs/parity.md), and the view each block becomes.
@@ -72,6 +72,19 @@ def fits(src, rel, text):
         return True
     base = Path(rel).parent
     return all((src / os.path.normpath(base / spec)).is_file() for spec in IMPORT.findall(text))
+
+
+HERDR_NEEDS = "0.1.20"
+
+
+def herdr_version():
+    """Herdr's version from `herdr-app --version` ("herdr-app 0.1.20"), or None when it doesn't say."""
+    try:
+        r = subprocess.run(["herdr-app", "--version"], capture_output=True, text=True, timeout=30)
+    except OSError:
+        return None
+    m = re.search(r"\b(\d+\.\d+\.\d+)", r.stdout)
+    return m.group(1) if r.returncode == 0 and m else None
 
 
 def herdr(*args):
@@ -325,6 +338,10 @@ def main():
         sys.exit(f"mods/{MOD} already exists. Use --update to copy over it.")
     if a.update and not dest.exists():
         sys.exit(f"mods/{MOD} isn't installed yet: run without --update.")
+    # Older Herdr can't load the mod at all (its spaces list needs 0.1.20's), so no tracking or resume.
+    have = herdr_version()
+    if have and version_tuple(have) < version_tuple(HERDR_NEEDS):
+        sys.exit(f"Herdr {have} is too old: the Trailboss mod needs Herdr {HERDR_NEEDS} or later. Update Herdr first.")
     herdr("check", str(HERE / "mods" / MOD))
     record = read_record(home) if a.update else {}
     # A record for another version than the one installed is stale: Herdr's package manager
