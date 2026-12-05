@@ -27,6 +27,7 @@ import { newReport, reportStep, reportCard } from "./reportcard.js";
 import { unreadBadge, branchBadge, branchTip, seenOnFocus, markUnreadArgs, wantsRecap, recapKey, recapArgs, readRecap, recapTip } from "./unread.js";
 import { LS_ARGS, loopsByRow, untilChip, untilTip, untilActions, untilDone } from "./until.js";
 import { openInsights } from "../usage/insights.js";
+import { BY, byCost, quotaBar } from "../usage/breakdown.js";
 import { ICON, cliStatus, setupStep, recordInstall, blockInLayout, tb, plural, money, daysAgo, short, statusColor } from "../lib.js";
 
 // The dashboard (Alt+Shift+T, or click the status block): Live, Sessions, Usage, Quota and
@@ -187,7 +188,8 @@ export class Dashboard {
             .slice(0, 40);
         }
       } else if (tab === "Usage") {
-        this.rows.Usage = await tb(["usage", "--by", "day", "--since", daysAgo(13)]);
+        const by = this.usageBy ?? "day";
+        this.rows.Usage = byCost(await tb(["usage", "--by", by, "--since", daysAgo(13)]), by);
         this.rows.Models = await tb(["usage", "--by", "model", "--since", daysAgo(29)]);
         this.rows.Plans = await tb(["plans"]);
       } else if (tab === "Quota") {
@@ -1108,8 +1110,40 @@ export class Dashboard {
 
     if (tab === "Usage") {
       const days = this.rows.Usage ?? [];
+      const by = this.usageBy ?? "day";
+      const keyW = by === "day" ? 90 : 300;
       const max = Math.max(1, ...days.map((d) => d.cost_usd ?? 0));
-      out.push(this.head(t, [["Day", 90], ["API-equivalent cost", null], ["", 80], ["Tokens", 110]]));
+      // Last 14 days by day, project or session (`usage --by`); a project or session is its key.
+      out.push(
+        h_flex()
+          .px(10)
+          .pb(6)
+          .gap(4)
+          .items_center()
+          .text_size(12)
+          .child(div().pr(6).text_color(t.dim).child("Last 14 days by"))
+          .children(
+            BY.map(([key, label]) =>
+              div()
+                .id(`usage-by-${key}`)
+                .cursor_pointer()
+                .px(8)
+                .py(2)
+                .rounded(5)
+                .bg(by === key ? t.selected : t.surface)
+                .text_color(by === key ? t.foreground : t.muted)
+                .hover((s) => s.bg(t.hover))
+                .on_click((_e, cx) => {
+                  if (by === key) return;
+                  this.usageBy = key;
+                  this.rows.Usage = null;
+                  cx.spawn((cx) => this.load(cx, "Usage"));
+                })
+                .child(label),
+            ),
+          ),
+      );
+      out.push(this.head(t, [[BY.find(([k]) => k === by)[1], keyW], ["API-equivalent cost", null], ["", 80], ["Tokens", 110]]));
       days.forEach((d, i) =>
         out.push(
           h_flex()
@@ -1119,7 +1153,7 @@ export class Dashboard {
             .gap(12)
             .items_center()
             .text_size(12)
-            .child(div().w(90).flex_none().text_color(t.muted).child(d.key))
+            .child(div().id(`day-${i}-key`).w(keyW).flex_none().truncate().text_color(t.muted).child(d.key))
             .child(
               div()
                 .flex_1()
@@ -1166,20 +1200,37 @@ export class Dashboard {
     }
 
     if (tab === "Quota") {
-      out.push(this.head(t, [["Provider", 90], ["Plan", 80], ["Window", 80], ["Used", 60], ["Resets in", 90], ["Pace", 80], ["", null]]));
-      (this.rows.Quota ?? []).forEach((q, i) =>
+      out.push(this.head(t, [["Provider", 90], ["Plan", 80], ["Window", 80], ["Used", 60], ["", 160], ["Resets in", 90], ["Pace", 80], ["", null]]));
+      (this.rows.Quota ?? []).forEach((q, i) => {
+        // A window's bar: filled to what's used, the mark where it's on pace to end up.
+        const b = quotaBar(q);
+        const bar = div()
+          .id(`quota-${i}-bar`)
+          .w(160)
+          .flex_none()
+          .h(8)
+          .relative()
+          .rounded(3)
+          .when(Boolean(q.window), (el) =>
+            el
+              .bg(t.border)
+              .child(div().h_full().rounded(3).bg(b.ahead ? t.blocked : t.accent).w(`${b.used}%`))
+              .when(b.pace != null, (el) => el.child(div().absolute().top(-2).h(12).w(2).bg(t.foreground).left(`${b.pace}%`))),
+          );
+        const rest = this.line(t, `quota-${i}-rest`, [
+          [q.resets_in, 90, t.muted],
+          [q.pace, 80, b.ahead ? t.blocked : t.muted],
+          [q.note, null, t.dim],
+        ]).flex_1().min_w(0).px(0).py(0);
         out.push(
           this.line(t, `quota-${i}`, [
             [q.provider, 90],
             [q.plan, 80, t.muted],
             [q.window, 80],
             [q.used, 60],
-            [q.resets_in, 90, t.muted],
-            [q.pace, 80, (q.pace_percent ?? 0) > 100 ? t.blocked : t.muted],
-            [q.note, null, t.dim],
-          ]),
-        ),
-      );
+          ], null, h_flex().flex_1().min_w(0).gap(12).items_center().child(bar).child(rest)),
+        );
+      });
       out.push(this.note(t, "Pace: where usage ends up by the reset at the rate so far (shown after a quarter of the window)."));
     }
 

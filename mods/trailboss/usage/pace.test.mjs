@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { toWarn, warning } from "./pace.js";
 
 const row = (pace, resets_at = 2000, window = "5h") => ({
-  provider: "claude", window, used: "62%", pace_percent: pace, resets_at, resets_in: "2h 10m", limit_in: "40m",
+  provider: "claude", window, used: "62%", used_percent: 61.6, pace_percent: pace, resets_at, resets_in: "2h 10m",
 });
 
 // Over pace: warned once; on pace or no reset time: never.
@@ -18,7 +18,7 @@ assert.equal(r.warn.length, 1);
 assert.deepEqual(r.warned, { "claude:5h:20000": 20000 });
 
 assert.deepEqual(warning(row(130)), {
-  title: "Claude 5h limit in ~40m at this pace",
-  body: "62% used, on pace for 130%; resets in 2h 10m",
+  title: "Claude 5h limit: on pace for 130% before it resets",
+  body: "62% used; resets in 2h 10m",
 });
 console.log("pace.test.mjs: ok");
