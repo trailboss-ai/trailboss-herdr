@@ -12,10 +12,10 @@ python3 install.py                        # --dry-run first to see what it chang
 
 The installer:
 - runs `herdr-app check` and copies `mods/trailboss/` to `~/.config/herdr-app/mods/`;
-- binds **Alt+Shift+T** to the dashboard, **Alt+Shift+I** to the Insights window and **Alt+Shift+C** to the thread pane, unless a key is already taken (then it tells you; `--update` binds keys a newer mod added);
+- binds **Alt+Shift+T** to the dashboard, **Alt+Shift+I** to the Insights window, **Alt+Shift+C** to the thread pane and **Alt+Shift+F** to Agent changes, unless a key is already taken (then it tells you; `--update` binds keys a newer mod added);
 - adds a 320px block at the right of the current layout's status bar. If that layout is one of Herdr's own (`main`, …), which Herdr replaces on every start, it's cloned first as `<name>-trailboss` and switched to. A layout of your own is edited in place, after a backup in `~/.config/herdr-app/data/trailboss/backups/`.
 
-`--update` copies a newer mod over an install, keeping (and naming) any file you changed since; `--uninstall` takes the block and the keys out and removes the mod.
+`--update` copies a newer mod over an install, keeping (and naming) any file you changed since, unless the new version can't run with it: then your copy goes to `data/trailboss/backups/`. `--uninstall` takes the block and the keys out, gives back any panel Trailboss replaced, and removes the mod.
 
 The installer records what it installed in `~/.config/herdr-app/data/trailboss/install.json`: the mod's version (from `mod.json`), a SHA-256 of each file and the keys it bound. `trailboss doctor` checks your files and keys against it. Installed through Herdr's package manager, the dashboard writes it (files only, no keys) the first time you open it, and again the first time you open it after the package manager updates the mod to a new version, from the files as they are then: a file you changed before that counts as installed that way.
 
@@ -37,42 +37,25 @@ python3 install.py --take-over
 
 Their blocks in your layouts become Trailboss views, with the same ids and sizes, so panel buttons keep working: Sessions and Stats in the side panel, quotas in the status bar. Icons other mods borrowed from them (tabs-plus) now point at Trailboss's. The four mods are removed through Herdr's package manager, which keeps them in `data/pkg/removed/`. The layouts and edited mods are backed up in `data/trailboss/backups/`. Insights opens from the dashboard's **Insights ↗** button or **Alt+Shift+I** (which needs the status-bar block in the layout).
 
-## Files and editor, agent-aware (opt-in)
+## Agent changes
 
-```sh
-python3 install.py --take-over-files     # --give-back-files undoes it
-```
-
-Your layout's Files panel becomes Trailboss's: the focused terminal's repository (or folder), with each changed file badged with the agent that changed it. A solid badge means exactly, from the agent's edit tool. An outlined `agent?` badge means probably, because the file changed while only that agent was working there. Folders with changes inside get a dot, and the footer says which session made the change and when. **Right-click** a file or folder (or empty space, for the top folder) for its menu: Open, New file, New folder, Rename / move, Copy name, Copy full path, Copy relative path, Reveal in file manager, Move to trash (asks first). **Drag** a file or folder onto another folder (or a file, meaning its folder, or empty space, meaning the top) to move it there. The toolbar does the same as the menu. Nothing is ever deleted outright: "delete" moves to the trash (`gio`, else `trash-cli`). Nothing overwrites an existing file, and everything stays inside the folder shown.
-
-Files open in a **multi-tab editor** pane beside the terminal. It works alongside agents:
-
-- **Saving never overwrites an agent's edit unseen.** A save only lands if the file is still what you opened. If it changed, you see which agent probably changed it, and can **Compare** (a diff in its own tab), **Reload**, or **Overwrite with mine**.
-- **Live:** a file you haven't touched reloads by itself when an agent changes it, and says who.
-- **Highlighting** follows the file type (Markdown, C/C++, Rust, JS/TS, Python, YAML, and more; Dockerfile and Makefile by name).
-- **Word wrap** is on for Markdown and text, off for code; toggle it with the Wrap button or Alt+Z.
-- **Find and replace** (Ctrl+F, Ctrl+H): match case, regex, a match count and a list of matching lines; Replace next, Replace all, and Undo replace. The editor can't select text, so matches are listed rather than highlighted in place.
-- **Keys:** Ctrl+S saves, Ctrl+W closes (asking first if unsaved), Ctrl+Tab switches, Esc closes the find bar. Files over 1 MB and binary files open with a notice instead.
-
-**Changes**, the same way (`--take-over-changes`, undone by `--give-back-changes`), shows the repository's uncommitted work in Staged and Changes sections. Each file has its +/− counts and the badge of the agent that changed it.
-- Click a file for its diff.
-- Stage, unstage or discard **a whole file or a single hunk**. Discarding asks first; discarding an untracked file moves it to the trash.
-- **Commit** commits what's staged, or with nothing staged, everything (as Herdr's own Changes does).
-- Git reads take no locks, so the panel never gets in the way of an agent running git in the same repository.
-
-**Review by session:** the Changes panel's **By session ↗** opens a window:
-- **Left:** the agent sessions that changed files in this repository.
+Press **Alt+Shift+F** in a terminal (it needs the status-bar block in the layout), or click **Changes ↗** on a folder's heading in the dashboard's Live tab. A window opens on that repository (or folder):
+- **Left:** the agent sessions that changed files in it.
 - **Right:** the chosen session's files. Each shows whether it was modified or created, whether it's back as it was, and who changed it since.
-- **Click a file** for its before → now diff.
+- **Click a file** for its before → now diff. **Open** opens it in your desktop's default app; **Copy path** copies its path.
 - **Undo file…** or **Undo session…** (each asks first) puts files back as they were before the session, from Claude Code's own backups. It skips files another session changed later, never touches agents' own folders, and keeps what it replaces in Trailboss's undo folder.
 
 Local folders only.
+
+Trailboss doesn't browse or edit files, or stage and commit: Herdr's own Files and Changes panels do that, as do mods such as [herdr-powertools](https://github.com/stefanoginella/herdr-powertools). Up to 0.1, Trailboss had a Files panel, an editor and a Changes panel of its own. `install.py --update` gives your layouts back the panels they replaced. Installed through Herdr's package manager, those blocks show a **Restore the panel it replaced** button that does the same.
 
 ## Spaces with folders (opt-in)
 
 ```sh
 python3 install.py --take-over-spaces    # --give-back-spaces undoes it
 ```
+
+A layout that already shows another mod's spaces list ([herdr-powertools](https://github.com/stefanoginella/herdr-powertools)' `spaces-sidebar`) is skipped and named, so you never get two; take that block out of the layout first to use Trailboss's.
 
 Your layout's spaces list becomes Trailboss's: Herdr's own list (worktrees under their repo, branch and ahead/behind, a group per machine, colors, the right-click menu), with folders up to four levels deep.
 
@@ -140,7 +123,7 @@ When no server answers, the token is wrong, the server is older than 0.7.8 or a 
 
 ## Issues and contributing
 
-Report problems in [trailboss-ai/trailboss](https://github.com/trailboss-ai/trailboss/issues) (issues are off here, so everything is in one place). Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). The mod only uses the CLI's `--json` output, as described in [trailboss-specification](https://github.com/trailboss-ai/trailboss-specification).
+Report problems with the mod (its views, the installer, keys, layouts) in [this repository's issues](https://github.com/trailboss-ai/trailboss-herdr/issues), and problems with the CLI or what it outputs in [trailboss-ai/trailboss](https://github.com/trailboss-ai/trailboss/issues). Not sure which? Open it here. Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). The mod only uses the CLI's `--json` output, as described in [trailboss-specification](https://github.com/trailboss-ai/trailboss-specification).
 
 ## License
 

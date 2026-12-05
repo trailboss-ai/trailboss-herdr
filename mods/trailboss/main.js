@@ -6,10 +6,8 @@ import { QuotaStrip, QuotaDetail, QuotaPicker } from "./usage/quota.js";
 import { Sessions, SessionAgents } from "./fleet/sessions.js";
 import { Stats } from "./usage/stats.js";
 import { Insights, openInsights } from "./usage/insights.js";
-import { Files, FilesMenu } from "./files/files.js";
-import { EditorView } from "./files/editor.js";
-import { Changes } from "./files/changes.js";
-import { Review } from "./files/review.js";
+import { Review, openReview, reviewAsked } from "./fleet/review.js";
+import { Moved } from "./fleet/moved.js";
 import { FolderSpaces, FolderMenu, FolderEdit } from "./spaces/folders.js";
 import { Thread, openThread } from "./fleet/thread.js";
 
@@ -23,13 +21,13 @@ import { Thread, openThread } from "./fleet/thread.js";
 //   sessions        the session list for the side panel (replaces session-history)
 //   stats           delivery stats for the side panel (replaces stats)
 //   insights        usage insights, as a window (replaces insights; Alt+Shift+I opens it)
-//   files           agent-aware files for the side panel (replaces Files)
-//   editor          the multi-tab editor pane files open in
-//   changes         agent-aware git changes for the side panel (replaces Changes)
-//   review          review and undo one agent session's changes (a window, from Changes)
+//   review          agent changes: review and undo what each session changed in a
+//                   repository (a window; Alt+Shift+F, or Changes ↗ on a Live folder)
+//   files, changes, editor, files-menu: gone since 0.2.0; a notice, and a button that
+//                   gives the layout back the panel they replaced
 //   spaces          Herdr's spaces list with folders (replaces spaces)
 //   thread          an agent terminal's conversation, beside it (Alt+Shift+C opens it)
-//   quota-detail, quota-picker, session-agents, files-menu, folder-menu, folder-edit: their popups
+//   quota-detail, quota-picker, session-agents, folder-menu, folder-edit: their popups
 
 const VIEWS = {
   quota: QuotaStrip,
@@ -39,10 +37,10 @@ const VIEWS = {
   "session-agents": SessionAgents,
   stats: Stats,
   insights: Insights,
-  files: Files,
-  "files-menu": FilesMenu,
-  editor: EditorView,
-  changes: Changes,
+  files: Moved,
+  "files-menu": Moved,
+  editor: Moved,
+  changes: Moved,
   review: Review,
   spaces: FolderSpaces,
   "folder-menu": FolderMenu,
@@ -56,8 +54,8 @@ export default class Trailboss extends View {
     const Kind = VIEWS[p.view] ?? (p.overlay ? Dashboard : Block);
     this.view = new Kind();
     this.view.init(p, cx);
-    // mod.open can't pass props, so Alt+Shift+I sends "trailboss.insights" (and Alt+Shift+C
-    // "trailboss.thread") instead. Every shown
+    // mod.open can't pass props, so Alt+Shift+I sends "trailboss.insights" (Alt+Shift+C
+    // "trailboss.thread", Alt+Shift+F "trailboss.review") instead. Every shown
     // copy gets it; only the status-bar block (always shown) acts, so it opens once.
     // ponytail: no block in the layout means no key; the dashboard button still works.
     if (Kind === Block) {
@@ -66,6 +64,7 @@ export default class Trailboss extends View {
           const c = await nextCommand();
           if (c === "insights") openInsights();
           else if (c === "thread") openThread();
+          else if (c === "review") openReview(reviewAsked());
         }
       });
     }

@@ -1,6 +1,6 @@
 # Contributing to the Trailboss Herdr mod
 
-The mod is a thin frontend: everything it shows comes from the `trailboss` CLI's `--json` output, described in [trailboss-specification](https://github.com/trailboss-ai/trailboss-specification). Report problems in [trailboss-ai/trailboss](https://github.com/trailboss-ai/trailboss/issues).
+The mod is a thin frontend: everything it shows comes from the `trailboss` CLI's `--json` output, described in [trailboss-specification](https://github.com/trailboss-ai/trailboss-specification). Report problems with the mod in [this repository's issues](https://github.com/trailboss-ai/trailboss-herdr/issues), and with the CLI in [trailboss-ai/trailboss](https://github.com/trailboss-ai/trailboss/issues).
 
 ## Working on it
 
@@ -13,7 +13,7 @@ python3 test_setup_mod.py
 python3 test_install.py
 ```
 
-- Pure logic goes in small node-tested modules (`cli.js`, `fleet/tree.js`, `files/diff.js`…), next to a `.test.mjs`.
+- Pure logic goes in small node-tested modules (`cli.js`, `fleet/tree.js`, `fleet/sweep.js`…), next to a `.test.mjs`.
 - Reads go through `tb()` in `lib.js`, which asks a running `trailboss serve` when one answers (`serve.js`) and runs the CLI otherwise; both give the same JSON. A new read command the server answers goes in `ROUTES` in `serve.js`; actions always run the CLI.
 - Read only fields the specification describes. A feature that needs a new field starts with the specification and the CLI; the mod then raises `NEEDS` in `mods/trailboss/cli.js` to the CLI version that has it.
 - A change to the mod's files raises `version` in `mods/trailboss/mod.json`, so that after a package-manager update the dashboard records the new files for `trailboss doctor` (it never rewrites the record for the same version).

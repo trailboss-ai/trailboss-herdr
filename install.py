@@ -6,10 +6,6 @@
   python3 install.py --uninstall  take it out of your layouts and keys, remove the mod
   python3 install.py --take-over  put Trailboss where insights, session-history,
                                                      stats and usage-bar were, then remove those mods
-  python3 install.py --take-over-files   show trailboss's agent-aware Files in the
-                                                     Files panel (opt-in; --give-back-files undoes it)
-  python3 install.py --take-over-changes the same for the Changes panel
-                                                     (--give-back-changes undoes it)
   python3 install.py --take-over-spaces  the spaces list with folders, in place of Herdr's
                                                      (--give-back-spaces undoes it)
   python3 install.py --get-cli    download the latest CLI release to
@@ -17,7 +13,7 @@
   add --dry-run to any of them to see what would change
 
 It needs the Trailboss CLI installed: --get-cli or a release archive. It copies mods/trailboss,
-binds alt-shift-t to the dashboard and alt-shift-i to Insights (refusing a key already in use), and adds the mod's
+binds the keys in keys.json (refusing a key already in use), and adds the mod's
 320px block at the right of the current layout's status bar: it has to be in the layout
 to keep tracking sessions and to resume them after a reboot. Herdr's own layouts (main,
 ...) are replaced on every start, so one of those is cloned first as <name>-trailboss (and
@@ -32,6 +28,7 @@ Adapted from herdr-agent-resume-plus's installer (same author, MIT).
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,7 +40,7 @@ HERE = Path(__file__).resolve().parent
 # itself when it was installed without this script (pkg installs only the mod's folder).
 sys.path.insert(0, str(HERE / "mods" / "trailboss"))
 from setup_mod import (GENERATED, MOD, RECORD, STATUS, add_to_layout, get_cli, hashes, mod_version,  # noqa: E402
-                       read_record, sha256, write_record)
+                       read_record, restore_blocks, restore_panels, sha256, write_record)
 # Both would type resume commands into the same terminals after a reboot.
 REPLACES = "agent-resume-plus"
 # Mods Trailboss replaces with its own views (docs/parity.md), and the view each block becomes.
@@ -60,6 +57,20 @@ def changed_by_hand(dest, record):
         return []
     return [rel for rel, want in sorted(files.items())
             if (dest / rel).is_file() and sha256(dest / rel) != want]
+
+
+IMPORT = re.compile(r"""(?:\bfrom|\bimport)\s*\(?\s*["'](\.\.?/[^"']+)["']""")
+
+
+def fits(src, rel, text):
+    """Whether a hand-changed file `rel` can stay in the new version `src`: the new version still
+    has it, and every relative import in it (a .js file's) names a file the new version has."""
+    if not (src / rel).is_file():
+        return False
+    if not rel.endswith((".js", ".mjs")):
+        return True
+    base = Path(rel).parent
+    return all((src / os.path.normpath(base / spec)).is_file() for spec in IMPORT.findall(text))
 
 
 def herdr(*args):
@@ -106,7 +117,16 @@ def take_over_blocks(node):
 
 
 # Herdr's own panels (or clones of them) that trailboss's agent-aware views can replace.
-PANELS = {"files": ("files", "files-wrap"), "changes": ("changes", "changes-wrap"), "spaces": ("spaces",)}
+PANELS = {"spaces": ("spaces",)}
+# Other mods' versions of the same panel (herdr-powertools'): a layout showing one would get two.
+CLASHES = {"spaces": "spaces-sidebar"}
+
+
+def has_mod(node, name):
+    if isinstance(node, dict):
+        c = node.get("content")
+        return (isinstance(c, dict) and c.get("mod") == name) or any(has_mod(v, name) for v in node.values())
+    return isinstance(node, list) and any(has_mod(v, name) for v in node)
 
 
 def swap_panel(node, view, give_back):
@@ -132,11 +152,18 @@ def panel(home, shipped, dry, view, give_back):
     if not (home / "mods" / MOD).exists():
         sys.exit("Install Trailboss first.")
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    done = 0
+    done = skipped = 0
     for f in sorted((home / "layouts").glob("*.json")):
         if f"layout:{f.stem}" in shipped:
             continue
         tree = json.loads(f.read_text())
+        other = CLASHES.get(view)
+        # Only where there is a panel to swap: a layout with just the other mod's has nothing to skip.
+        if not give_back and other and has_mod(tree, other) and any(has_mod(tree, m) for m in PANELS[view]):
+            skipped += 1
+            print(f"{f.name}: skipped, it already shows the {other} mod's {view.capitalize()} panel. "
+                  f"Take that block out of the layout first to use Trailboss's.")
+            continue
         if n := swap_panel(tree, view, give_back):
             done += n
             name = view.capitalize()
@@ -147,7 +174,7 @@ def panel(home, shipped, dry, view, give_back):
                 backups.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(f, backups / f"{f.stem}.{stamp}.json")
                 f.write_text(json.dumps(tree, indent=2) + "\n")
-    if not done:
+    if not done and not skipped:
         print(f"No {view.capitalize()} panel to swap in your layouts." if not give_back else "Nothing to give back.")
 
 
@@ -201,12 +228,11 @@ def main():
     ap.add_argument("--uninstall", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--take-over", action="store_true")
-    ap.add_argument("--take-over-files", action="store_true")
-    ap.add_argument("--give-back-files", action="store_true")
-    ap.add_argument("--take-over-changes", action="store_true")
-    ap.add_argument("--give-back-changes", action="store_true")
     ap.add_argument("--take-over-spaces", action="store_true")
     ap.add_argument("--give-back-spaces", action="store_true")
+    # Up to 0.1 these gave back the Files and Changes panels; they still do, for anyone following old notes.
+    ap.add_argument("--give-back-files", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--give-back-changes", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
     if a.get_cli:
         return get_cli(dry=a.dry_run)
@@ -222,6 +248,9 @@ def main():
     if a.take_over:
         take_over(home, shipped, dry)
         return
+    if a.give_back_files or a.give_back_changes:
+        restore_panels(a.dry_run)
+        return
     for view in PANELS:
         take, give = getattr(a, f"take_over_{view}"), getattr(a, f"give_back_{view}")
         if take or give:
@@ -233,9 +262,13 @@ def main():
             if f"layout:{f.stem}" in shipped:
                 continue
             tree = json.loads(f.read_text())
-            if n := drop_block(tree):
+            # Panels Trailboss replaced get back what was there, instead of going with its blocks.
+            back = restore_blocks(tree) + swap_panel(tree, "spaces", True)
+            if back:
+                print(f"{dry}{f.name}: {back} panel(s) back to what they were before Trailboss")
+            if dropped := drop_block(tree):
                 print(f"{dry}{f.name}: removed the {MOD} block")
-                if not a.dry_run:
+            if (back or dropped) and not a.dry_run:
                     f.write_text(json.dumps(tree, indent=2) + "\n")
         for section, binds in ours.items():
             for key, action in binds.items():
@@ -275,10 +308,23 @@ def main():
     record = read_record(home) if a.update else {}
     # Files changed by hand since the last install are kept, not copied over.
     keep = changed_by_hand(dest, record) if a.update else []
+    src = HERE / "mods" / MOD
+    # A kept file the new mod can't run with (gone from it, or importing a file that is) would
+    # stop the mod loading: it goes to the backups instead, and the new version is installed.
+    drop = [rel for rel in keep if not fits(src, rel, (dest / rel).read_text(errors="replace"))]
+    keep = [rel for rel in keep if rel not in drop]
     if keep:
         print(f"{dry}keep, changed since install: {', '.join(keep)}")
+    if drop:
+        backups = home / "data" / MOD / "backups"
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        print(f"{dry}not kept, changed since install but the new version has no place for it "
+              f"(your copy goes to data/{MOD}/backups/): {', '.join(drop)}")
+        if not a.dry_run:
+            backups.mkdir(parents=True, exist_ok=True)
+            for rel in drop:
+                shutil.copy2(dest / rel, backups / f"{rel.replace('/', '-')}.{stamp}")
     print(f"{dry}copy mods/{MOD}")
-    src = HERE / "mods" / MOD
     if not a.dry_run:
         kept = {rel: (dest / rel).read_bytes() for rel in keep}
         if dest.exists():
@@ -314,6 +360,8 @@ def main():
                     made.setdefault(section, {})[key] = action
         write_record(home, files, made, mod_version(src))
     if a.update:
+        # 0.2.0 dropped the Files and Changes panels: layouts get back the ones they replaced.
+        restore_panels(a.dry_run)
         print("Updated.")
         return
 

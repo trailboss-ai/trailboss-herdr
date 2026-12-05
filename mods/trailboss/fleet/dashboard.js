@@ -2,6 +2,7 @@ import { div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, notify, run, shared, setShared } from "herdr";
 import { liveTree, liveList } from "./tree.js";
+import { openReview, reviewFromBlock } from "./review.js";
 import { statusFor, modelParts, contextText, turnText, loadParts, backgroundText, backgroundTip, quietText, rowToggles, markers, alertText, alertTip, CONTEXT_WARN } from "./live.js";
 import { isBoard, boardRows, boardLines, moreText, moreTip, groupTone } from "./board.js";
 import {
@@ -964,15 +965,36 @@ export class Dashboard {
           // More than one agent working in one folder can overwrite each other's changes.
           const busy = g.working > 1;
           out.push(
-            div()
+            h_flex()
               .px(10)
               .pt(8)
               .pb(2)
+              .gap(8)
               .text_size(11.5)
               .text_color(busy ? t.working : t.dim)
               .child(
-                `${busy ? "⚠ " : ""}${g.name} · ${g.count} ${g.count === 1 ? "agent" : "agents"}` +
-                  `${g.needs ? ` · ${g.needs} ${g.needs === 1 ? "needs" : "need"} you` : ""}${g.working ? ` · ${g.working} working` : ""}`,
+                div().child(
+                  `${busy ? "⚠ " : ""}${g.name} · ${g.count} ${g.count === 1 ? "agent" : "agents"}` +
+                    `${g.needs ? ` · ${g.needs} ${g.needs === 1 ? "needs" : "need"} you` : ""}${g.working ? ` · ${g.working} working` : ""}`,
+                ),
+              )
+              .child(
+                div()
+                  .id(`changes-${i}`)
+                  .cursor_pointer()
+                  .text_color(t.dim)
+                  .hover((s) => s.text_color(t.foreground))
+                  .tooltip(`What each agent session changed in ${g.folder}, with undo`)
+                  .on_click((_e, cx) => {
+                    cx.stop_propagation();
+                    // As Insights ↗: through the block, which outlives the dashboard; without
+                    // one, open it here and stay open.
+                    if (this.inLayout) {
+                      reviewFromBlock(g.folder);
+                      closeOverlay(this.overlay);
+                    } else openReview(g.folder);
+                  })
+                  .child("Changes ↗"),
               ),
           );
           return;

@@ -1,14 +1,54 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list } from "gpui-base";
-import { theme, settings, closeOverlay } from "herdr";
+import { exec, theme, settings, closeOverlay, openOverlay, focused, panes, spaces, notify, run, shared, setShared } from "herdr";
 import { tb, err, short, age } from "../lib.js";
-import { openInEditor } from "./files.js";
 
-// Review by agent session (a window, from the Changes panel): the sessions that changed
-// files in this repository; one session's files, what each was before, whether it still
+// Agent changes (a window: Alt+Shift+F, or a Live folder heading's "Changes ↗"): the
+// sessions that changed files in this repository; one session's files, what each was before, whether it still
 // differs and who changed it since; the diff; and undo, per file or the whole session.
 // Undo restores each file from Claude Code's own backups (other agents keep none), keeps
 // what it replaces, and skips files another session changed later.
+
+// The focused terminal's folder.
+function here() {
+  const f = focused();
+  const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
+  return pane?.cwd || f?.cwd || spaces().find((s) => s.active)?.folder || null;
+}
+
+// Opens the window for `folder`'s repository (else the folder itself), by default the
+// focused terminal's.
+export async function openReview(folder = here()) {
+  if (!folder) {
+    notify({ title: "Trailboss", body: "Focus a terminal in a project first, then open its agent changes." });
+    return;
+  }
+  const top = await exec("git", ["-C", folder, "rev-parse", "--show-toplevel"]).catch(() => null);
+  if (top?.code !== 0 && (await exec("test", ["-d", folder]).catch(() => null))?.code !== 0) {
+    // Not a folder here (another machine's, or gone): the window would wrongly say nothing changed.
+    notify({ title: "Trailboss", body: `Agent changes works for folders on this computer only, and ${folder} isn't one.` });
+    return;
+  }
+  const root = top?.code === 0 ? top.stdout.trim() : folder;
+  openOverlay({ mod: "trailboss", props: { view: "review", root }, kind: "window", key: "trailboss-review", width: 1000, height: 700 });
+}
+
+// From the dashboard, the status-bar block opens the window (as Alt+Shift+F does), so the
+// dashboard can close at once: closing it right after it opened a window would strand the
+// window's first CLI call, as with Insights ↗. A command carries no arguments, so the folder
+// waits in shared state; the block takes it when the command arrives.
+const ASK = "trailboss.review.ask";
+
+export function reviewFromBlock(folder) {
+  setShared(ASK, { folder, at: Date.now() });
+  run("trailboss.review");
+}
+
+export function reviewAsked() {
+  const a = shared(ASK);
+  if (a) setShared(ASK, null);
+  return a && Date.now() - a.at < 10000 ? a.folder : undefined;
+}
 
 const AGENT_COLORS = { claude: "#d4704f", codex: "#3f86e0", opencode: "#8f6fe0", pi: "#3fb27f" };
 
@@ -174,7 +214,7 @@ export class Review {
           .items_center()
           .border_b(1)
           .border_color(t.border)
-          .child(div().text_size(13).font_semibold().child("Review by session"))
+          .child(div().text_size(13).font_semibold().child("Agent changes"))
           .child(div().flex_1().truncate().text_size(11).text_color(t.dim).child(this.root ?? ""))
           .child(this.button(t, "close", "×", () => closeOverlay(this.overlay))),
       )
@@ -260,7 +300,9 @@ export class Review {
                     .border_b(1)
                     .border_color(t.border)
                     .child(div().flex_1().truncate().text_size(12).font_semibold().child(this.rel(f.path)))
-                    .when(f.exists, (el) => el.child(this.button(t, "open", "Open", () => openInEditor(f.path))))
+                    // ponytail: the desktop's default app; editing belongs to an editor mod (Herdr has no way to hand it one).
+                    .when(f.exists, (el) => el.child(this.button(t, "open", "Open", () => exec("xdg-open", [f.path]))))
+                    .child(this.button(t, "copy", "Copy path", (_e, cx) => cx.write_to_clipboard(f.path)))
                     .when((f.before === "backup" || f.before === "created") && f.differs !== false && this.confirm !== `file:${f.path}`, (el) =>
                       el.child(this.button(t, "undo-file", "Undo file…", (_e, cx) => {
                         this.confirm = `file:${f.path}`;

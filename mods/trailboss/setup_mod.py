@@ -262,9 +262,55 @@ def add_to_layout(dry=False):
         path.write_text(json.dumps(tree, indent=2) + "\n")
 
 
+# Views this mod no longer has: their layout blocks go back to the panel they replaced.
+GONE = ("files", "changes")
+
+
+def restore_blocks(node):
+    """Point blocks of a GONE view back at the mod recorded in props.was. Count them."""
+    n = 0
+    if isinstance(node, dict):
+        c = node.get("content")
+        props = (c.get("props") or {}) if isinstance(c, dict) else {}
+        if node.get("type") == "block" and isinstance(c, dict) and c.get("mod") == MOD and props.get("view") in GONE:
+            node["content"] = {"mod": props.get("was") or props["view"]}
+            n += 1
+        n += sum(restore_blocks(v) for v in node.values())
+    elif isinstance(node, list):
+        n += sum(restore_blocks(v) for v in node)
+    return n
+
+
+def restore_panels(dry=False):
+    """Give layouts back the Files and Changes panels this mod's old views replaced, after a backup."""
+    home = app_home()
+    pre = "(dry run) " if dry else ""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    done = 0
+    for f in sorted((home / "layouts").glob("*.json")):
+        if f"layout:{f.stem}" in shipped(home):
+            continue
+        try:
+            tree = json.loads(f.read_text())
+        except ValueError:  # one broken layout mustn't keep the others from being restored
+            print(f"{f.name}: not valid JSON, skipped")
+            continue
+        if n := restore_blocks(tree):
+            done += n
+            print(f"{pre}{f.name}: {n} panel(s) back to what they were before Trailboss")
+            if not dry:
+                backup = home / "data" / MOD / "backups" / f"{f.stem}.{stamp}.json"
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, backup)
+                f.write_text(json.dumps(tree, indent=2) + "\n")
+    if not done:
+        print("No panels to restore.")
+    return done
+
+
 def main():
     ap = argparse.ArgumentParser(description="Trailboss mod setup")
-    ap.add_argument("step", choices=["get-cli", "add-block", "record"])
+    ap.add_argument("step", choices=["get-cli", "add-block", "record", "restore-panels"])
     ap.add_argument("--min", help="refuse a release older than this version")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
@@ -273,6 +319,8 @@ def main():
             get_cli(a.min, a.dry_run)
         elif a.step == "record":
             record_once(a.dry_run)
+        elif a.step == "restore-panels":
+            restore_panels(a.dry_run)
         else:
             add_to_layout(a.dry_run)
     except OSError as e:  # network and file errors: one readable line for the mod to show
