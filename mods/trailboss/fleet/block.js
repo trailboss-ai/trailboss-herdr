@@ -22,6 +22,11 @@ const WARNED = "trailboss.quota.warned";
 // Finished queued messages already notified (shared state, so once each across restarts).
 const QUEUE_NOTIFIED = "trailboss.queue.notified";
 
+// Whether this Herdr run has done its start-up `resume --auto`. Module code runs once per run
+// (and per version of the mod) and is shared by every copy of the block, so another layout's
+// fresh block doesn't run it again. ponytail: a mod update runs it once more; that's harmless.
+let autoResumed = false;
+
 // Trailboss's config file (`~/.config/trailboss/config.json`, or the platform's config folder,
 // where the CLI keeps it), or
 // null when there's none or it can't be read.
@@ -84,6 +89,8 @@ export class Block {
     }
     // Track first, so a resume knows the terminals as they are now.
     await this.poll(cx);
+    if (autoResumed) return;
+    autoResumed = true;
     await this.resume(cx, true);
   }
 
