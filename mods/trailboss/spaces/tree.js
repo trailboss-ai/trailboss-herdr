@@ -107,3 +107,30 @@ export function reorder(state, f, step) {
   const before = step < 0 ? sibs[j].id : sibs[j + 1]?.id;
   return ["move", f.id, ...where, ...(before ? ["--before", before] : [])];
 }
+
+// The rule that always files a space's project: its repo's main checkout when the space is
+// in it (so the project's subfolders and the worktrees kept inside it go too), else where
+// the space is; `~/…` under `home` (null for another machine's space: its home isn't ours).
+// Null for home or `/`, which would take in everything.
+export function projectRule(cwd, gitDir, home) {
+  const main = gitDir?.endsWith("/.git") ? gitDir.slice(0, -5) : gitDir?.endsWith("/.bare") ? gitDir.slice(0, -6) : null;
+  let dir = (cwd ?? "").replace(/\/+$/, "");
+  if (main && (dir === main || dir.startsWith(`${main}/`))) dir = main;
+  const h = home?.replace(/\/+$/, "");
+  if (!dir || dir === h) return null;
+  return h && dir.startsWith(`${h}/`) ? `~${dir.slice(h.length)}` : dir;
+}
+
+// The `folders edit` arguments that take one rule off folder `f`, keeping its others.
+export const withoutRule = (f, rule) => ["edit", f.id, "--no-rules", ...f.rules.filter((r) => r !== rule).flatMap((r) => ["--rule", r])];
+
+// The `trailboss folders` actions, in order, that always file `space`'s project (`rule`) in
+// folder `id`: the rule added there (unless it has it), taken off any other folder that has
+// it, and the space let go if it was filed by hand, since a hand-filing wins over rules.
+export function fileProjectArgs(state, id, rule, space) {
+  const folders = state?.folders ?? [];
+  const out = folders.find((f) => f.id === id)?.rules?.includes(rule) ? [] : [["edit", id, "--rule", rule]];
+  for (const f of folders) if (f.id !== id && f.rules?.includes(rule)) out.push(withoutRule(f, rule));
+  if (Object.hasOwn(state?.spaces ?? {}, space)) out.push(["unfile", space]);
+  return out;
+}

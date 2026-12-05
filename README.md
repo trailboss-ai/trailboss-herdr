@@ -61,7 +61,8 @@ A layout that already shows another mod's spaces list ([herdr-powertools](https:
 
 Your layout's spaces list (a `spaces` block, or in Herdr's sheet layouts the spaces part of the sidebar) becomes Trailboss's: Herdr's own list (worktrees under their repo, branch and ahead/behind, a group per machine, colors, the right-click menu), with folders up to four levels deep.
 
-- **New folder** at the top; right-click a folder for New space here, New folder inside, Edit… (name, color, start folder, rules), Show only this folder, Fold, Move the current space here, and Remove folder (its spaces stay).
+- **New folder** at the top; right-click a folder for New space here, New folder inside, Edit… (name, color, start folder, rules), Show only this folder, Fold, Move the current space here, its rules (click one to remove it), and Remove folder (its spaces stay).
+- **Right-click a space** for Rename, **Always file this project in…** and Herdr's own menu (worktrees, close). Always file adds a rule for the project's folder (its repo's checkout, else where the space is) to the folder you pick, takes that rule off any other folder, and lets that space go if you had filed it by hand, so it moves there now. Other spaces you filed by hand stay put.
 - **Drag** a space onto a folder to put it there, onto a space to put it beside that one, or onto **Drop here for the top level**. Drag a folder onto another to nest it.
 - **Rules** file spaces by themselves: a folder name anywhere in the path (`billing`), a path (`~/code/client-*`, `*` is one folder name), or a machine (`machine:vm-*`). The most specific rule wins; a space you put somewhere by hand stays there.
 - A folded folder still shows ● when something in it needs you, and how many agents are working. Hover a space's status, or that ●, for why its agents need you ("codex needs you: Run a command").
