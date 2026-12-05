@@ -9,7 +9,7 @@ import { Insights, openInsights } from "./usage/insights.js";
 import { Files, FilesMenu } from "./files/files.js";
 import { EditorView } from "./files/editor.js";
 import { Changes } from "./files/changes.js";
-import { Review } from "./files/review.js";
+import { Review, openReview } from "./fleet/review.js";
 import { FolderSpaces, FolderMenu, FolderEdit } from "./spaces/folders.js";
 import { Thread, openThread } from "./fleet/thread.js";
 
@@ -26,7 +26,8 @@ import { Thread, openThread } from "./fleet/thread.js";
 //   files           agent-aware files for the side panel (replaces Files)
 //   editor          the multi-tab editor pane files open in
 //   changes         agent-aware git changes for the side panel (replaces Changes)
-//   review          review and undo one agent session's changes (a window, from Changes)
+//   review          agent changes: review and undo what each session changed in a
+//                   repository (a window; Alt+Shift+F, or Changes ↗ on a Live folder)
 //   spaces          Herdr's spaces list with folders (replaces spaces)
 //   thread          an agent terminal's conversation, beside it (Alt+Shift+C opens it)
 //   quota-detail, quota-picker, session-agents, files-menu, folder-menu, folder-edit: their popups
@@ -56,8 +57,8 @@ export default class Trailboss extends View {
     const Kind = VIEWS[p.view] ?? (p.overlay ? Dashboard : Block);
     this.view = new Kind();
     this.view.init(p, cx);
-    // mod.open can't pass props, so Alt+Shift+I sends "trailboss.insights" (and Alt+Shift+C
-    // "trailboss.thread") instead. Every shown
+    // mod.open can't pass props, so Alt+Shift+I sends "trailboss.insights" (Alt+Shift+C
+    // "trailboss.thread", Alt+Shift+F "trailboss.review") instead. Every shown
     // copy gets it; only the status-bar block (always shown) acts, so it opens once.
     // ponytail: no block in the layout means no key; the dashboard button still works.
     if (Kind === Block) {
@@ -66,6 +67,7 @@ export default class Trailboss extends View {
           const c = await nextCommand();
           if (c === "insights") openInsights();
           else if (c === "thread") openThread();
+          else if (c === "review") openReview();
         }
       });
     }
