@@ -239,13 +239,19 @@ export class FolderSpaces extends Spaces {
   // Why these spaces' agents need you, for a tooltip; panes are read only when one does.
   needsTip(list, named = false) {
     const needs = shared(NEEDS_KEY);
-    return needs && Object.keys(needs).length ? needsTip(list, panes(), needs, named) : null;
+    return needs && Object.keys(needs).length ? needsTip(list, this.framePanes(), needs, named) : null;
   }
 
   // Whether these spaces hold an agent with an unread reply.
   unread(list) {
     const u = shared(UNREAD_KEY);
-    return Boolean(u?.length) && hasUnread(list, panes(), u);
+    return Boolean(u?.length) && hasUnread(list, this.framePanes(), u);
+  }
+
+  // panes() copies every pane, so a draw reads it once, not once per row: with many spaces, a read
+  // per row made the list too slow to draw.
+  framePanes() {
+    return (this.drawPanes ??= panes());
   }
 
   filedRow(x, t) {
@@ -400,6 +406,7 @@ export class FolderSpaces extends Spaces {
   // From base.js's render, with New folder beside New space, and the focused folder's name
   // (with a way back) in place of "Spaces".
   render() {
+    this.drawPanes = null;
     const t = theme();
     const collapsed = narrow();
     keepColors();
