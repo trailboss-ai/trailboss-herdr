@@ -103,6 +103,7 @@ export class Dashboard {
     const s = await cliStatus();
     this.cli = s.problem ? s : null;
     this.bin = s.problem ? null : s.bin;
+    this.paid = s.paid; // the paid commands (queue, until, report, task) work
     this.inLayout = (await blockInLayout()) !== false;
     cx.notify();
     if (this.bin) await this.load(cx, this.tab);
@@ -170,10 +171,12 @@ export class Dashboard {
         this.rows.Board = board;
         cx.spawn((cx) => this.loadRecaps(cx));
         this.rows.Lost = await tb(["resume", "--dry-run"]);
-        // Queued messages are an extra: Live still shows if `queue` fails.
-        this.rows.Queue = await tb(["queue"]).catch(() => this.rows.Queue ?? []);
-        // So are `until` loops: one `until ls` for every row; a CLI without it shows none.
-        this.loops = loopsByRow(this.rows.Live, await tb(LS_ARGS).catch(() => []));
+        // Queued messages and `until` loops are paid extras: Live still shows without them.
+        if (this.paid) {
+          this.rows.Queue = await tb(["queue"]).catch(() => this.rows.Queue ?? []);
+          // One `until ls` for every row; a CLI without it shows none.
+          this.loops = loopsByRow(this.rows.Live, await tb(LS_ARGS).catch(() => []));
+        }
       } else if (tab === "Sessions") {
         // An empty box lists recent sessions; words search them, best hit per session.
         const q = this.input.value().trim();
@@ -578,7 +581,7 @@ export class Dashboard {
       const data = await tb(["sweep", "--parent", sw.parent]);
       // Which of its tasks have review notes to report back: sweep's rows say so themselves,
       // else (an older CLI) `task ls` does, asked only when there are tasks.
-      const tasks = needsTaskLs(data?.rows) ? await tb(["task", "ls"]).catch(() => null) : null;
+      const tasks = this.paid && needsTaskLs(data?.rows) ? await tb(["task", "ls"]).catch(() => null) : null;
       if (n !== this.sweepN) return;
       sw.data = data;
       sw.noted = notedTasks(tasks);
@@ -667,7 +670,7 @@ export class Dashboard {
                 .text_size(11)
                 .text_color(next ? (t[nextTone(next.kind)] ?? t.dim) : t.dim)
                 .child(div().flex_1().min_w(0).truncate().child(`${"   ".repeat(row.depth ?? 0)}${next?.text ?? row.detail ?? ""}`))
-                .when(Boolean(report), (el) =>
+                .when(Boolean(report) && this.paid, (el) =>
                   el.child(
                     link(`${id}-report`, "↩ Report back", report?.kind === "task" ? "Queue the task's latest review notes for its agent" : "Queue its last reply for the session it was started from", (_e, cx) => {
                       cx.stop_propagation();
@@ -909,7 +912,7 @@ export class Dashboard {
           )
           .child(Input.new(this.message).flex_1().h(28).px(8).rounded(6).border_1().border_color(t.input).bg(t.background).text_size(12))
           .child(button("send", "Send", "Type it now where the agent is idle; the rest are skipped", false, true))
-          .child(button("queue", "Queue", "Like Send, but an agent mid-turn gets it when its turn ends", true, false)),
+          .when(this.paid, (el) => el.child(button("queue", "Queue", "Like Send, but an agent mid-turn gets it when its turn ends", true, false))),
       );
   }
 

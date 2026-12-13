@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
 import { theme, run, focused, panes, notify, shared, setShared, settings } from "herdr";
-import { tb, tbRun, err, ICON, money, compact, duration, longDate, short, statusColor } from "../lib.js";
+import { tb, tbRun, isPaid, err, ICON, money, compact, duration, longDate, short, statusColor } from "../lib.js";
 import { quote, matching, day, lines, codeBlocks } from "./turns.js";
 import { treeLines, treeCounts, nodeAction } from "./threadtree.js";
 import { askable, branchArgs, readBranch, planText } from "./branch.js";
@@ -54,6 +54,7 @@ export class Thread {
     this.search.on("change", (_e, cx) => cx.notify());
     this.branching = null; // the open card: { turn, plan, planFor, error, busy }
     this.reporting = null; // the open Report back card (reportcard.js)
+    this.paid = false; // branch and report back are paid commands
     this.question = InputState.new({ placeholder: "Your side question (two words at least)…" });
     this.question.on("change", (_e, cx) => cx.notify());
     this.question.on("submit", (_e, cx) => this.branchGo(cx));
@@ -76,6 +77,7 @@ export class Thread {
     if (this.loading) return;
     this.loading = true;
     try {
+      this.paid = await isPaid();
       if (find || !this.session) {
         const live = await tb(["live"]);
         const row = live.find((r) => r.host === "herdr" && r.terminal === this.terminal);
@@ -306,7 +308,7 @@ export class Thread {
         .when(Boolean(l.marker), (el) => el.child(div().flex_none().text_size(11).text_color(t.accent).child(l.marker)))
         .child(div().flex_1().min_w(0).truncate().text_color(l.mine ? t.foreground : t.muted).when(l.mine, (x) => x.font_semibold()).child(l.label))
         .when(Boolean(l.state), (el) => el.child(div().flex_none().text_size(11).text_color(statusColor(t, l.state)).child(l.state)))
-        .when(l.mine && l.node.turn != null, (el) =>
+        .when(this.paid && l.mine && l.node.turn != null, (el) =>
           el.child(
             div()
               .id(`br-${i}`)
@@ -325,7 +327,7 @@ export class Thread {
               .child("⑂"),
           ),
         )
-        .when(Boolean(report), (el) =>
+        .when(Boolean(report) && this.paid, (el) =>
           el.child(
             div()
               .id(`rp-${i}`)
@@ -478,7 +480,7 @@ export class Thread {
           .child(this.button(t, "copy", this.copied === "reply" ? "Copied" : "Copy reply", (cx) => this.copy(cx, x.reply, "reply")))
           .child(this.button(t, "quote", "Quote into the prompt", (cx) => this.quote(cx, x.reply)))
           .child(this.button(t, "copy-prompt", this.copied === "prompt" ? "Copied" : "Copy prompt", (cx) => this.copy(cx, x.prompt, "prompt")))
-          .child(this.button(t, "branch-open", "⑂ Branch from here", (cx) => this.openBranch(cx, x.n)))
+          .when(this.paid, (el) => el.child(this.button(t, "branch-open", "⑂ Branch from here", (cx) => this.openBranch(cx, x.n))))
           .children(blocks.map((b, i) => this.button(t, `code-${i}`, this.copied === `code-${i}` ? "Copied" : `Copy code ${blocks.length > 1 ? i + 1 : ""}`.trim() + ` (${short(b.split("\n")[0], 24)})`, (cx) => this.copy(cx, b, `code-${i}`)))),
       );
   }

@@ -82,6 +82,7 @@ export class Block {
     const s = await cliStatus();
     this.cli = s.problem ? s : null;
     this.bin = s.problem ? null : s.bin;
+    this.paid = s.paid;
     cx.notify();
     if (!this.bin) return;
     if (!this.following && !checking()) {
@@ -228,6 +229,7 @@ export class Block {
   // Once per queued message that finished held, with no reaction, or unknown: someone who
   // queued it and walked away learns it didn't go in. Click to go to its agent's terminal.
   async announceQueue(live) {
+    if (!this.paid) return; // the queue is a paid command
     const queue = await tb(["queue"]).catch(() => null);
     if (!queue) return;
     const before = shared(QUEUE_NOTIFIED) ?? [];
