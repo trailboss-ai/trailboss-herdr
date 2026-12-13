@@ -1,5 +1,7 @@
 # Trailboss for Herdr
 
+**Drive your coding-agent herd.** Watch, recover, run, from inside Herdr.
+
 A [Herdr](https://herdr.dev) mod: Trailboss in the status bar and a dashboard on **Alt+Shift+T**. It's a thin frontend: everything it shows comes from the `trailboss` CLI's `--json` output.
 
 ## Install
