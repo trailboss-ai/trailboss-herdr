@@ -1,6 +1,6 @@
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Editor, EditorState } from "gpui-base";
-import { exec, theme, settings, home, readTextFile, shared, setShared, openOverlay, closeOverlay } from "herdr";
+import { exec, theme, settings, shared, setShared, openOverlay, closeOverlay } from "herdr";
 import { MOD, tb, err, findBin, compact, duration, longDate, monthDay, money, plural, short } from "../lib.js";
 
 // Usage insights, as a window (what the insights mod did): lifetime numbers and streaks, a
@@ -67,7 +67,6 @@ export class Insights {
     this.scan = null;
     this.error = null;
     this.loading = false;
-    this.progress = null;
     this.settingsOpen = false;
     this.menu = null; // "provider" | "model"
     this.opts = { period: "all", year: null, provider: null, model: null, day: null };
@@ -115,19 +114,6 @@ export class Insights {
     if (this.loading) return;
     this.loading = true;
     cx.notify();
-    // Every Trailboss command indexes what's new first; show how far a long scan is.
-    const progressFile = `${home()}/.local/share/trailboss/scan-progress.json`;
-    let watching = true;
-    cx.spawn(async (cx) => {
-      for (let i = 0; watching && i < 240; i++) {
-        try {
-          const text = await readTextFile(progressFile);
-          this.progress = text ? JSON.parse(text) : null;
-          cx.notify();
-        } catch {}
-        await new Promise((r) => cx.timer.after(500, () => r()));
-      }
-    });
     try {
       this.data = await tb(this.args());
       if (withScan || this.settingsOpen) {
@@ -139,8 +125,6 @@ export class Insights {
     } catch (e) {
       this.error = err(e);
     } finally {
-      watching = false;
-      this.progress = null;
       this.loading = false;
     }
     cx.notify();
@@ -841,7 +825,6 @@ export class Insights {
   // ---------------------------------------------------------------- frame
 
   status() {
-    if (this.loading && this.progress) return `Scanning ${this.progress.done} of ${this.progress.total} files`;
     if (this.loading) return "Refreshing…";
     if (this.error && this.data) return "Showing last snapshot";
     if (this.error) return "Unavailable";
@@ -876,8 +859,7 @@ export class Insights {
           div()
             .text_size(12)
             .text_color(t.muted)
-            .child(this.progress ? `Scanning ${this.progress.done} of ${this.progress.total} files` : "Reading the index…"),
-          ...(this.progress?.file ? [div().truncate().text_size(11).text_color(t.dim).child(this.progress.file)] : []),
+            .child("Reading the index… (the first time can take a few minutes)"),
         ]),
       );
     return v_flex()
