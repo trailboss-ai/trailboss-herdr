@@ -24,6 +24,10 @@ export function cliProblem(found, v, needs = NEEDS) {
   return null;
 }
 
+// Whether the CLI found is on a paid tier (`version`'s `tier`): its paid commands work. A CLI
+// without `tier` is free.
+export const paidTier = (v) => Boolean(v?.tier) && v.tier !== "free";
+
 // The status line for a problem.
 export function problemText(problem, v, needs = NEEDS) {
   if (problem === "missing") return "Trailboss isn't installed";

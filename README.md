@@ -110,6 +110,16 @@ In the background it runs `trailboss events` every 15 s (or follows a running `t
 
 **Sweep:** a Live row's **Sweep ▸** (on rows that started something, when the CLI says so) opens, under it, the agents and tasks started from that session (`trailboss sweep --parent`): your decisions first, then what's waiting, each with its state, PR and CI, and the first line of what it last said. Click one to go to its terminal. It asks GitHub through `gh`, so it can take a few seconds; Live keeps refreshing meanwhile, and **↻ Refresh** asks again. **↩ Report back** on an agent's row queues its last reply for the session it was started from, and on a task with review notes, those notes for the task's agent (`trailboss task report`): the message first, then **Send**. With a CLI whose sweep says whether a task's notes are for its branch's latest commit, it's offered only then, when the CLI would take it.
 
+## Paid Trailboss features
+
+The mod is free, and stays free. A few of its controls use commands from Trailboss's paid tiers:
+- `until` loops on Live rows, with **Pause**, **Resume** and **Stop**;
+- **Queue** and queued messages, with **Take back**;
+- **⑂ Branch from here** and **↩ Report back**;
+- task review notes in Sweep.
+
+They show only when the CLI says it has a paid tier (`trailboss --json version`'s `tier`). With the free CLI they're left out, and everything else works the same.
+
 ## With `trailboss serve`
 
 When `trailboss serve` is running (Trailboss 0.7.8 or later), the mod reads from it instead of starting the CLI for every refresh:

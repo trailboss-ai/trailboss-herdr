@@ -1,7 +1,7 @@
 // Shared by every Trailboss view: finding and running the CLI, and formatting.
 import { exec, home, appHome, readTextFile, shared, checking } from "herdr";
 import net from "net";
-import { NEEDS, cliProblem, problemText, hasBlock } from "./cli.js";
+import { NEEDS, cliProblem, problemText, paidTier, hasBlock } from "./cli.js";
 import { serveClient, tokenPaths, DEFAULT_PORT } from "./serve.js";
 
 export const MOD = "trailboss";
@@ -34,8 +34,13 @@ export async function cliStatus() {
     } catch {}
   }
   const problem = cliProblem(bin, v);
-  return { bin, version: v?.version ?? null, problem, text: problemText(problem, v) };
+  return { bin, version: v?.version ?? null, paid: paidTier(v), problem, text: problemText(problem, v) };
 }
+
+// Whether the CLI's paid commands work, for a view that doesn't ask cliStatus itself.
+// ponytail: asked once per Herdr start; a license installed meanwhile shows after a restart.
+let paid;
+export const isPaid = () => (paid ??= cliStatus().then((s) => s.paid, () => false));
 
 // Whether the current layout has the status-bar block; null when that can't be read.
 export async function blockInLayout() {

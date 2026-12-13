@@ -1,6 +1,6 @@
 // node integrations/herdr/mods/trailboss/cli.test.mjs
 import assert from "node:assert/strict";
-import { older, cliProblem, problemText, hasBlock } from "./cli.js";
+import { older, cliProblem, problemText, paidTier, hasBlock } from "./cli.js";
 
 assert.equal(older("0.3.0", "0.4.0"), true);
 assert.equal(older("0.4.0", "0.4.0"), false);
@@ -25,5 +25,11 @@ const block = (content) => ({ type: "block", content });
 assert.equal(hasBlock({ type: "column", children: [{ type: "row", children: [block({ mod: "trailboss" })] }] }), true);
 assert.equal(hasBlock({ type: "column", children: [block({ mod: "trailboss", props: { view: "files" } })] }), false);
 assert.equal(hasBlock({ type: "column", children: [block({ mod: "workspace-status" })] }), false);
+
+// Paid commands only with a paid tier; a CLI without `tier` is free.
+assert.equal(paidTier({ version: "0.7.9", api: 1, tier: "pro" }), true);
+assert.equal(paidTier({ version: "0.7.9", api: 1, tier: "free" }), false);
+assert.equal(paidTier({ version: "0.7.9", api: 1 }), false);
+assert.equal(paidTier(null), false);
 
 console.log("cli: ok");
