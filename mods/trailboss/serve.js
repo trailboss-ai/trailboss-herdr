@@ -11,12 +11,13 @@ import { older } from "./cli.js";
 export const DEFAULT_PORT = 7420;
 // The oldest CLI whose server this mod reads.
 export const SERVE_NEEDS = "0.7.8";
-// A followed stream that sends nothing, not even a keep-alive comment, for this long is
-// treated as dropped and followed again.
-export const STALL_MS = 60000;
+// A followed stream that sends nothing, not even the keep-alive comment the server sends every
+// 15 seconds, for this long (three missed) is treated as dropped and followed again.
+export const STALL_MS = 45000;
 
-// Where the server keeps its token: `serve-token` beside Trailboss's index, in the platform's
-// data folder ($XDG_DATA_HOME or ~/.local/share, ~/Library/Application Support on macOS).
+// Where the server keeps its token when the CLI is too old to say (`version`'s `token_file`):
+// `serve-token` in the platform's data folder ($XDG_DATA_HOME or ~/.local/share,
+// ~/Library/Application Support on macOS).
 export function tokenPaths(home, xdgData) {
   const dirs = [xdgData, `${home}/.local/share`, `${home}/Library/Application Support`].filter(Boolean);
   return [...new Set(dirs)].map((d) => `${d}/trailboss/serve-token`);

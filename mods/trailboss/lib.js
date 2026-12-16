@@ -90,7 +90,17 @@ let dataDirs;
 export const serveIO = {
   fetch: (url, o) => fetch(url, o),
   readFile: (p) => readTextFile(p),
+  // `version`'s `token_file` names the file; a CLI too old to print it leaves the platform's
+  // usual places.
   async paths() {
+    if (!dataDirs) {
+      const bin = await findBin();
+      try {
+        const r = bin && (await exec(bin, ["--json", "version"]));
+        const f = r?.code === 0 ? JSON.parse(r.stdout).token_file : undefined;
+        if (typeof f === "string" && f) dataDirs = [f];
+      } catch {}
+    }
     if (!dataDirs) {
       let xdg = "";
       try {
