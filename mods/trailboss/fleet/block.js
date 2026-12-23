@@ -1,7 +1,7 @@
 import { div, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, theme, openOverlay, notify as post, shared, setShared, home, readTextFile, focused, checking, run } from "herdr";
-import { MOD, ICON, cliStatus, setupStep, tb, plural, money, ymd, short, serve, serveIO } from "../lib.js";
+import { MOD, ICON, cliStatus, setupStep, tb, plural, money, ymd, short, serve, serveIO, windowSize, isMaximized } from "../lib.js";
 import { follow, closeIfStalled } from "../serve.js";
 import { quotaRows } from "../usage/quota.js";
 import { toWarn, warning } from "../usage/pace.js";
@@ -358,7 +358,8 @@ export class Block {
   }
 
   openDashboard(tab = "Live") {
-    openOverlay({ mod: MOD, props: { tab }, kind: "dialog", width: 860, height: 580 });
+    // `max` tells the dashboard it opened at its remembered size (mod.open can't pass it).
+    openOverlay({ mod: MOD, props: { tab, max: isMaximized("dashboard") }, kind: "dialog", ...windowSize("dashboard", 860, 580) });
   }
 
   // ---------------------------------------------------------------- the dashboard

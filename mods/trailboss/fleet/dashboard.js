@@ -28,7 +28,7 @@ import { unreadBadge, branchBadge, branchTip, seenOnFocus, markUnreadArgs, wants
 import { LS_ARGS, loopsByRow, untilChip, untilTip, untilActions, untilDone } from "./until.js";
 import { openInsights } from "../usage/insights.js";
 import { BY, byCost, quotaBar } from "../usage/breakdown.js";
-import { ICON, cliStatus, setupStep, recordInstall, blockInLayout, tb, plural, money, daysAgo, short, statusColor } from "../lib.js";
+import { ICON, cliStatus, setupStep, recordInstall, blockInLayout, tb, plural, money, daysAgo, short, statusColor, isMaximized, toggleMaximized } from "../lib.js";
 
 // The dashboard (Alt+Shift+T, or click the status block): Live, Sessions, Usage, Quota and
 // Stats, each one Trailboss command, plus a button for the Insights window.
@@ -105,8 +105,17 @@ export class Dashboard {
     this.bin = s.problem ? null : s.bin;
     this.paid = s.paid; // the paid commands (queue, until, report, task) work
     this.inLayout = (await blockInLayout()) !== false;
+    // Alt+Shift+T opens at mod.json's size: reopen maximized if that's what was chosen.
+    if (this.inLayout && isMaximized("dashboard") && !props()?.max) return this.reopen();
     cx.notify();
     if (this.bin) await this.load(cx, this.tab);
+  }
+
+  // Reopened by the status-bar block at the size isMaximized says, on the same tab.
+  reopen() {
+    setShared("trailboss.dashboard.tab", this.tab);
+    run("trailboss.dashboard");
+    closeOverlay(this.overlay);
   }
 
   // A setup step from setup_mod.py, only ever on a click: "get-cli" or "add-block".
@@ -1333,6 +1342,23 @@ export class Dashboard {
                 } else openInsights();
               })
               .child("Insights ↗"),
+          )
+          .when(this.inLayout, (el) =>
+            el.child(
+              div()
+                .id("maximize")
+                .cursor_pointer()
+                .px(8)
+                .text_size(12)
+                .text_color(t.dim)
+                .hover((s) => s.text_color(t.foreground))
+                .tooltip(isMaximized("dashboard") ? "Restore" : "Maximize")
+                .on_click(() => {
+                  toggleMaximized("dashboard");
+                  this.reopen();
+                })
+                .child(isMaximized("dashboard") ? "❐" : "□"),
+            ),
           )
           .child(
             div()
