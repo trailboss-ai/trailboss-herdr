@@ -1,7 +1,7 @@
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Editor, EditorState } from "gpui-base";
-import { exec, theme, settings, shared, setShared, openOverlay, closeOverlay } from "herdr";
-import { MOD, tb, err, findBin, compact, duration, longDate, monthDay, money, plural, short } from "../lib.js";
+import { exec, theme, settings, shared, setShared, openOverlay, closeOverlay, run } from "herdr";
+import { MOD, tb, err, findBin, compact, duration, longDate, monthDay, money, plural, short, windowSize, isMaximized, toggleMaximized, blockInLayout } from "../lib.js";
 
 // Usage insights, as a window (what the insights mod did): lifetime numbers and streaks, a
 // year heatmap, a token breakdown for any day, weekly top models and a model leaderboard
@@ -11,7 +11,10 @@ import { MOD, tb, err, findBin, compact, duration, longDate, monthDay, money, pl
 
 // The same `key` replaces an open Insights window in place, so pressing it twice is harmless.
 export const openInsights = () =>
-  openOverlay({ mod: MOD, props: { view: "insights" }, kind: "window", key: "trailboss-insights", width: 1100, height: 820 });
+  openOverlay({ mod: MOD, props: { view: "insights" }, kind: "window", key: "trailboss-insights", ...windowSize("insights", 1100, 820) });
+
+// What a maximize reopen hands the new copy, so it doesn't start blank with its filters reset.
+let carried = null;
 
 const PREFS = "trailboss.insights.prefs";
 const DEFAULTS = { palette: "blue", weekStart: 0, includeCache: true, refreshSeconds: 60, mode: "daily" };
@@ -83,7 +86,15 @@ export class Insights {
       cx.notify();
     });
     this.rootInputs = {};
-    cx.spawn((cx) => this.load(cx, true));
+    this.inLayout = false; // the maximize button reopens through the status-bar block
+    if (carried) ({ data: this.data, scan: this.scan, opts: this.opts, settingsOpen: this.settingsOpen } = carried);
+    const fresh = !carried;
+    carried = null;
+    cx.spawn(async (cx) => {
+      this.inLayout = (await blockInLayout()) !== false;
+      cx.notify();
+    });
+    cx.spawn((cx) => this.load(cx, fresh));
     this.arm(cx);
   }
 
@@ -888,6 +899,15 @@ export class Insights {
               .child(this.button(t, "refresh", "↻ Refresh", (_e, cx) => cx.spawn((cx) => this.load(cx, true))))
               .when(Boolean(this.data), (el) =>
                 el.child(this.button(t, "toggle", this.settingsOpen ? "Dashboard" : "Settings", (_e, cx) => this.toggleSettings(cx))),
+              )
+              .when(Boolean(this.overlay) && this.inLayout, (el) =>
+                el.child(
+                  this.button(t, "maximize", isMaximized("insights") ? "Restore" : "Maximize", () => {
+                    toggleMaximized("insights");
+                    carried = { data: this.data, scan: this.scan, opts: this.opts, settingsOpen: this.settingsOpen };
+                    run("trailboss.insights"); // the same key replaces this window in place
+                  }),
+                ),
               )
               // A window doesn't close with Esc, so it needs its own close button.
               .when(Boolean(this.overlay), (el) =>

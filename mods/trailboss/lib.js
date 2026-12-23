@@ -1,5 +1,5 @@
 // Shared by every Trailboss view: finding and running the CLI, and formatting.
-import { exec, home, appHome, readTextFile, shared, checking } from "herdr";
+import { exec, home, appHome, readTextFile, shared, setShared, checking } from "herdr";
 import net from "net";
 import { NEEDS, cliProblem, problemText, paidTier, hasBlock } from "./cli.js";
 import { serveClient, tokenPaths, DEFAULT_PORT } from "./serve.js";
@@ -41,6 +41,15 @@ export async function cliStatus() {
 // ponytail: asked once per Herdr start; a license installed meanwhile shows after a restart.
 let paid;
 export const isPaid = () => (paid ??= cliStatus().then((s) => s.paid, () => false));
+
+// A window's maximize button: Herdr sizes a window only as it opens, so the button reopens it
+// at nearly the whole Herdr window, or back at its own size. Remembered per window ("dashboard",
+// "insights"). The reopen goes through the status-bar block, as closing the window that opens
+// another strands the new one's first CLI call.
+const MAXIMIZED = "trailboss.maximized";
+export const isMaximized = (w) => Boolean(shared(MAXIMIZED)?.[w]);
+export const toggleMaximized = (w) => setShared(MAXIMIZED, { ...(shared(MAXIMIZED) ?? {}), [w]: !isMaximized(w) });
+export const windowSize = (w, width, height) => (isMaximized(w) ? { width: 0.95, height: 0.95 } : { width, height });
 
 // Whether the current layout has the status-bar block; null when that can't be read.
 export async function blockInLayout() {
