@@ -1,5 +1,5 @@
 import { View } from "gpui-kit";
-import { props, nextCommand, shared } from "herdr";
+import { props, nextCommand } from "herdr";
 import { Block } from "./fleet/block.js";
 import { Dashboard } from "./fleet/dashboard.js";
 import { QuotaStrip, QuotaDetail, QuotaPicker } from "./usage/quota.js";
@@ -64,7 +64,6 @@ export default class Trailboss extends View {
         for (;;) {
           const c = await nextCommand();
           if (c === "insights") openInsights();
-          else if (c === "dashboard") this.view.openDashboard(shared("trailboss.dashboard.tab") ?? "Live");
           else if (c === "thread") openThread();
           else if (c === "review") openAsked();
           else if (c === "next") this.view.jumpNext();

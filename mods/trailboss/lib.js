@@ -1,7 +1,8 @@
 // Shared by every Trailboss view: finding and running the CLI, and formatting.
+import { div } from "gpui-kit";
 import { exec, home, appHome, readTextFile, shared, setShared, checking } from "herdr";
 import net from "net";
-import { NEEDS, cliProblem, problemText, paidTier, hasBlock } from "./cli.js";
+import { NEEDS, cliProblem, problemText, paidTier, hasBlock, fitSize, dragSize } from "./cli.js";
 import { serveClient, tokenPaths, DEFAULT_PORT } from "./serve.js";
 
 export const MOD = "trailboss";
@@ -42,14 +43,100 @@ export async function cliStatus() {
 let paid;
 export const isPaid = () => (paid ??= cliStatus().then((s) => s.paid, () => false));
 
-// A window's maximize button: Herdr sizes a window only as it opens, so the button reopens it
-// at nearly the whole Herdr window, or back at its own size. Remembered per window ("dashboard",
-// "insights"). The reopen goes through the status-bar block, as closing the window that opens
-// another strands the new one's first CLI call.
+// A window's maximize button, remembered per window ("dashboard", "insights"). Read by Grip.
 const MAXIMIZED = "trailboss.maximized";
 export const isMaximized = (w) => Boolean(shared(MAXIMIZED)?.[w]);
 export const toggleMaximized = (w) => setShared(MAXIMIZED, { ...(shared(MAXIMIZED) ?? {}), [w]: !isMaximized(w) });
-export const windowSize = (w, width, height) => (isMaximized(w) ? { width: 0.95, height: 0.95 } : { width, height });
+
+// A corner grip that resizes a window by dragging. Herdr can't resize an overlay, and a window
+// that follows its content stays pinned at its top-left, so the dashboard and Insights open as
+// frameless dialogs over the whole Herdr window and draw their box themselves, centered (dialog()).
+// `k` is 2 there, as the box grows on both sides; `maxed` (when it returns true) fills nearly all
+// the room. The size is remembered per window.
+// ponytail: bottom-right grip only; a centered box grows on all sides from it anyway.
+const MIN = { width: 560, height: 360 };
+export class Grip {
+  constructor(name, width, height, k = 1) {
+    this.key = `trailboss.size.${name}`;
+    this.def = { width, height };
+    this.k = k;
+    this.drag = null;
+    this.maxed = () => false;
+  }
+
+  size() {
+    let room = null;
+    try {
+      const v = window.viewport_size();
+      room = { width: v.width - 24, height: v.height - 24 };
+    } catch {}
+    if (room && this.maxed()) return { width: Math.round(room.width * 0.97), height: Math.round(room.height * 0.97) };
+    return fitSize(this.drag?.size ?? shared(this.key) ?? this.def, MIN, room);
+  }
+
+  // The box over the dialog's whole area, centered; a press beside it closes, as beside a framed dialog.
+  dialog(content, t, close) {
+    return div()
+      .id("tb-backdrop")
+      .size_full()
+      .flex()
+      .items_center()
+      .justify_center()
+      .on_mouse_down("left", close)
+      .child(
+        this.wrap(content, t)
+          .rounded(8)
+          .border_1()
+          .border_color(t.border)
+          .overflow_hidden()
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation()),
+      );
+  }
+
+  // The window's root, sized, holding `content` and the grip; follows a drag anywhere in the window.
+  wrap(content, t) {
+    const { width, height } = this.size();
+    return div()
+      .id("tb-sized")
+      .relative()
+      .w(width)
+      .h(height)
+      .on_window_mouse_move((e, cx) => {
+        if (!this.drag) return;
+        this.drag.size = dragSize(this.drag.from, this.drag.start, e.position, this.k);
+        cx.notify();
+      })
+      .on_window_mouse_up("left", (_e, cx) => {
+        if (!this.drag) return;
+        const size = this.size();
+        this.drag = null;
+        setShared(this.key, size);
+        cx.notify();
+      })
+      .child(content.size_full())
+      .when(!this.maxed(), (el) => el.child(
+        div()
+          .id("tb-grip")
+          .absolute()
+          .right(0)
+          .bottom(0)
+          .w(16)
+          .h(16)
+          .flex()
+          .items_center()
+          .justify_center()
+          .cursor_nwse_resize()
+          .text_size(10)
+          .text_color(t.dim)
+          .hover((s) => s.text_color(t.foreground))
+          .on_mouse_down("left", (e, cx) => {
+            cx.stop_propagation(); // a press a mod doesn't stop moves the window
+            this.drag = { start: e.position, from: this.size() };
+          })
+          .child("◢"),
+      ));
+  }
+}
 
 // Whether the current layout has the status-bar block; null when that can't be read.
 export async function blockInLayout() {

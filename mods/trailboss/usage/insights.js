@@ -1,7 +1,7 @@
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Editor, EditorState } from "gpui-base";
-import { exec, theme, settings, shared, setShared, openOverlay, closeOverlay, run } from "herdr";
-import { MOD, tb, err, findBin, compact, duration, longDate, monthDay, money, plural, short, windowSize, isMaximized, toggleMaximized, blockInLayout } from "../lib.js";
+import { exec, theme, settings, shared, setShared, openOverlay, closeOverlay } from "herdr";
+import { MOD, tb, err, findBin, compact, duration, longDate, monthDay, money, plural, short, isMaximized, toggleMaximized, Grip } from "../lib.js";
 
 // Usage insights, as a window (what the insights mod did): lifetime numbers and streaks, a
 // year heatmap, a token breakdown for any day, weekly top models and a model leaderboard
@@ -9,15 +9,9 @@ import { MOD, tb, err, findBin, compact, duration, longDate, monthDay, money, pl
 // sources Trailboss reads, and the config itself. Ported in shape from the insights mod
 // (MIT, Gagan Devagiri; see THIRD_PARTY_NOTICES.md), which also made the logos.
 
-// The same `key` replaces an open Insights window in place, so pressing it twice is harmless.
-// Maximized has a key of its own: a window reopens where its key was last dropped, and at
-// nearly the whole Herdr window that would run off the screen. A new key opens centered.
-const KEY = "trailboss-insights";
+// A frameless dialog over the whole Herdr window, drawing its own centered box (see Grip in lib.js).
 export const openInsights = () =>
-  openOverlay({ mod: MOD, props: { view: "insights" }, kind: "window", key: isMaximized("insights") ? `${KEY}-max` : KEY, ...windowSize("insights", 1100, 820) });
-
-// What a maximize reopen hands the new copy, so it doesn't start blank with its filters reset.
-let carried = null;
+  openOverlay({ mod: MOD, props: { view: "insights" }, kind: "dialog", frame: "none", width: 1, height: 1 });
 
 const PREFS = "trailboss.insights.prefs";
 const DEFAULTS = { palette: "blue", weekStart: 0, includeCache: true, refreshSeconds: 60, mode: "daily" };
@@ -91,15 +85,9 @@ export class Insights {
       cx.notify();
     });
     this.rootInputs = {};
-    this.inLayout = false; // the maximize button reopens through the status-bar block
-    if (carried) ({ data: this.data, scan: this.scan, opts: this.opts, settingsOpen: this.settingsOpen } = carried);
-    const fresh = !carried;
-    carried = null;
-    cx.spawn(async (cx) => {
-      this.inLayout = (await blockInLayout()) !== false;
-      cx.notify();
-    });
-    cx.spawn((cx) => this.load(cx, fresh));
+    this.grip = p.overlay ? new Grip("insights", 1100, 820, 2) : null;
+    if (this.grip) this.grip.maxed = () => isMaximized("insights");
+    cx.spawn((cx) => this.load(cx, true));
     this.arm(cx);
   }
 
@@ -338,6 +326,7 @@ export class Insights {
         div()
           .id(`mo-${w}`)
           .w(cell)
+          .whitespace_nowrap() // wider than its week: runs over the next one, which is blank
           .text_size(10)
           .text_color(t.dim)
           .child(isNew && spans ? MONTHS[Number(first.slice(5, 7)) - 1] : ""),
@@ -878,7 +867,7 @@ export class Insights {
             .child("Reading the index… (the first time can take a few minutes)"),
         ]),
       );
-    return v_flex()
+    const root = v_flex()
       .id("root")
       .on_size_change((size, cx) => {
         this.width = size.width;
@@ -891,7 +880,7 @@ export class Insights {
       .child(
         v_flex()
           .w_full()
-          .max_w(1180)
+          .when(!this.grip, (el) => el.max_w(1180)) // in its own box, it fills the size you dragged
           .mx_auto()
           .p(pad)
           .gap(12)
@@ -905,17 +894,14 @@ export class Insights {
               .when(Boolean(this.data), (el) =>
                 el.child(this.button(t, "toggle", this.settingsOpen ? "Dashboard" : "Settings", (_e, cx) => this.toggleSettings(cx))),
               )
-              .when(Boolean(this.overlay) && this.inLayout, (el) =>
+              .when(Boolean(this.overlay), (el) =>
                 el.child(
-                  this.button(t, "maximize", isMaximized("insights") ? "Restore" : "Maximize", () => {
+                  this.button(t, "maximize", isMaximized("insights") ? "Restore" : "Maximize", (_e, cx) => {
                     toggleMaximized("insights");
-                    carried = { data: this.data, scan: this.scan, opts: this.opts, settingsOpen: this.settingsOpen };
-                    run("trailboss.insights");
-                    closeOverlay(this.overlay); // the other size has another key, so it doesn't replace this one
+                    cx.notify();
                   }),
                 ),
               )
-              // A window doesn't close with Esc, so it needs its own close button.
               .when(Boolean(this.overlay), (el) =>
                 el.child(
                   div()
@@ -935,5 +921,6 @@ export class Insights {
           )
           .children(body),
       );
+    return this.grip ? this.grip.dialog(root, t, () => closeOverlay(this.overlay)) : root;
   }
 }
