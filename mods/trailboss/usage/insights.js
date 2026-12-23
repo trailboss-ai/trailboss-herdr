@@ -10,8 +10,11 @@ import { MOD, tb, err, findBin, compact, duration, longDate, monthDay, money, pl
 // (MIT, Gagan Devagiri; see THIRD_PARTY_NOTICES.md), which also made the logos.
 
 // The same `key` replaces an open Insights window in place, so pressing it twice is harmless.
+// Maximized has a key of its own: a window reopens where its key was last dropped, and at
+// nearly the whole Herdr window that would run off the screen. A new key opens centered.
+const KEY = "trailboss-insights";
 export const openInsights = () =>
-  openOverlay({ mod: MOD, props: { view: "insights" }, kind: "window", key: "trailboss-insights", ...windowSize("insights", 1100, 820) });
+  openOverlay({ mod: MOD, props: { view: "insights" }, kind: "window", key: isMaximized("insights") ? `${KEY}-max` : KEY, ...windowSize("insights", 1100, 820) });
 
 // What a maximize reopen hands the new copy, so it doesn't start blank with its filters reset.
 let carried = null;
@@ -21,6 +24,8 @@ const DEFAULTS = { palette: "blue", weekStart: 0, includeCache: true, refreshSec
 const prefs = () => ({ ...DEFAULTS, ...(shared(PREFS) ?? {}) });
 const setPref = (k, v) => setShared(PREFS, { ...prefs(), [k]: v });
 
+// Herdr's JavaScript has no locale data: toLocaleDateString gives a whole date, not "Dec".
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const PERIODS = [["week", "Week"], ["month", "Month"], ["year", "Year"], ["all", "All"]];
 const MODES = [["daily", "Daily"], ["weekly", "Weekly"], ["cumulative", "Cumulative"]];
 const CHART = ["#5b8def", "#3fb27f", "#e0a23c", "#d96c92", "#8f6fe0", "#41b3ba", "#e2704f"];
@@ -335,7 +340,7 @@ export class Insights {
           .w(cell)
           .text_size(10)
           .text_color(t.dim)
-          .child(isNew && spans ? new Date(`${first}T00:00:00`).toLocaleDateString("en", { month: "short" }) : ""),
+          .child(isNew && spans ? MONTHS[Number(first.slice(5, 7)) - 1] : ""),
       );
     }
     const names = p.weekStart === 1 ? ["Mon", "", "Wed", "", "Fri", "", "Sun"] : ["Sun", "", "Tue", "", "Thu", "", "Sat"];
@@ -905,7 +910,8 @@ export class Insights {
                   this.button(t, "maximize", isMaximized("insights") ? "Restore" : "Maximize", () => {
                     toggleMaximized("insights");
                     carried = { data: this.data, scan: this.scan, opts: this.opts, settingsOpen: this.settingsOpen };
-                    run("trailboss.insights"); // the same key replaces this window in place
+                    run("trailboss.insights");
+                    closeOverlay(this.overlay); // the other size has another key, so it doesn't replace this one
                   }),
                 ),
               )
