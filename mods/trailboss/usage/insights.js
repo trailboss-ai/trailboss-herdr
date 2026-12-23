@@ -1,7 +1,7 @@
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Editor, EditorState } from "gpui-base";
 import { exec, theme, settings, shared, setShared, openOverlay, closeOverlay, run } from "herdr";
-import { MOD, tb, err, findBin, compact, duration, longDate, monthDay, money, plural, short, windowSize, isMaximized, toggleMaximized, blockInLayout } from "../lib.js";
+import { MOD, tb, err, findBin, compact, duration, longDate, monthDay, money, plural, short, isMaximized, toggleMaximized, blockInLayout, Grip } from "../lib.js";
 
 // Usage insights, as a window (what the insights mod did): lifetime numbers and streaks, a
 // year heatmap, a token breakdown for any day, weekly top models and a model leaderboard
@@ -13,8 +13,14 @@ import { MOD, tb, err, findBin, compact, duration, longDate, monthDay, money, pl
 // Maximized has a key of its own: a window reopens where its key was last dropped, and at
 // nearly the whole Herdr window that would run off the screen. A new key opens centered.
 const KEY = "trailboss-insights";
+// At its own size it opens without width/height, so it follows its root, which the corner grip sizes.
 export const openInsights = () =>
-  openOverlay({ mod: MOD, props: { view: "insights" }, kind: "window", key: isMaximized("insights") ? `${KEY}-max` : KEY, ...windowSize("insights", 1100, 820) });
+  openOverlay({
+    mod: MOD,
+    props: { view: "insights" },
+    kind: "window",
+    ...(isMaximized("insights") ? { key: `${KEY}-max`, width: 0.95, height: 0.95 } : { key: KEY }),
+  });
 
 // What a maximize reopen hands the new copy, so it doesn't start blank with its filters reset.
 let carried = null;
@@ -92,6 +98,7 @@ export class Insights {
     });
     this.rootInputs = {};
     this.inLayout = false; // the maximize button reopens through the status-bar block
+    this.grip = p.overlay && !isMaximized("insights") ? new Grip("insights", 1100, 820) : null;
     if (carried) ({ data: this.data, scan: this.scan, opts: this.opts, settingsOpen: this.settingsOpen } = carried);
     const fresh = !carried;
     carried = null;
@@ -338,6 +345,7 @@ export class Insights {
         div()
           .id(`mo-${w}`)
           .w(cell)
+          .whitespace_nowrap() // wider than its week: runs over the next one, which is blank
           .text_size(10)
           .text_color(t.dim)
           .child(isNew && spans ? MONTHS[Number(first.slice(5, 7)) - 1] : ""),
@@ -878,7 +886,7 @@ export class Insights {
             .child("Reading the index… (the first time can take a few minutes)"),
         ]),
       );
-    return v_flex()
+    const root = v_flex()
       .id("root")
       .on_size_change((size, cx) => {
         this.width = size.width;
@@ -935,5 +943,6 @@ export class Insights {
           )
           .children(body),
       );
+    return this.grip ? this.grip.wrap(root, t) : root;
   }
 }

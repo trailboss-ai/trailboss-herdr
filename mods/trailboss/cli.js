@@ -45,3 +45,12 @@ export function hasBlock(node) {
   if (node.type === "block" && node.content?.mod === "trailboss" && !node.content?.props?.view) return true;
   return Object.values(node).some(hasBlock);
 }
+
+// A window's size while its corner grip is dragged: `from` plus the pointer's move times `k`
+// (2 for a centered dialog, which grows on both sides), kept between `min` and the space `room`
+// leaves (null when unknown).
+export function fitSize(size, min, room) {
+  const fit = (n, lo, hi) => Math.round(Math.max(lo, hi ? Math.min(hi, n) : n));
+  return { width: fit(size.width, min.width, room?.width), height: fit(size.height, min.height, room?.height) };
+}
+export const dragSize = (from, start, pos, k) => ({ width: from.width + (pos.x - start.x) * k, height: from.height + (pos.y - start.y) * k });

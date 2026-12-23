@@ -1,6 +1,6 @@
 // node integrations/herdr/mods/trailboss/cli.test.mjs
 import assert from "node:assert/strict";
-import { older, cliProblem, problemText, paidTier, hasBlock } from "./cli.js";
+import { older, cliProblem, problemText, paidTier, hasBlock, fitSize, dragSize } from "./cli.js";
 
 assert.equal(older("0.3.0", "0.4.0"), true);
 assert.equal(older("0.4.0", "0.4.0"), false);
@@ -33,3 +33,8 @@ assert.equal(paidTier({ version: "0.7.9", api: 1 }), false);
 assert.equal(paidTier(null), false);
 
 console.log("cli: ok");
+
+const MIN = { width: 560, height: 360 };
+assert.deepEqual(fitSize(dragSize({ width: 800, height: 600 }, { x: 10, y: 10 }, { x: 60, y: 30 }, 1), MIN, null), { width: 850, height: 620 });
+assert.deepEqual(fitSize(dragSize({ width: 800, height: 600 }, { x: 10, y: 10 }, { x: 60, y: 30 }, 2), MIN, null), { width: 900, height: 640 });
+assert.deepEqual(fitSize({ width: 100, height: 5000 }, MIN, { width: 1000, height: 900 }), { width: 560, height: 900 });
