@@ -43,20 +43,17 @@ export async function cliStatus() {
 let paid;
 export const isPaid = () => (paid ??= cliStatus().then((s) => s.paid, () => false));
 
-// A window's maximize button, remembered per window ("dashboard", "insights"). Insights is a
-// Herdr window, sized only as it opens, so its button reopens it, through the status-bar block:
-// closing the window that opens another strands the new one's first CLI call. The dashboard
-// draws its own box (see Grip), so it just redraws.
+// A window's maximize button, remembered per window ("dashboard", "insights"). Read by Grip.
 const MAXIMIZED = "trailboss.maximized";
 export const isMaximized = (w) => Boolean(shared(MAXIMIZED)?.[w]);
 export const toggleMaximized = (w) => setShared(MAXIMIZED, { ...(shared(MAXIMIZED) ?? {}), [w]: !isMaximized(w) });
 
-// A corner grip that resizes a window by dragging. Herdr's windows can't be resized, but one
-// opened without width/height is as big as its content, so the grip sizes the content.
-// A dialog has a fixed size instead, so the dashboard opens a frameless one over the whole Herdr
-// window and draws its box itself, centered: `k` is 2 there, as the box grows on both sides, and
-// `maxed` (when it returns true) fills nearly all the room. The size is remembered per window.
-// ponytail: bottom-right only; the left and top edges would have to move the window too.
+// A corner grip that resizes a window by dragging. Herdr can't resize an overlay, and a window
+// that follows its content stays pinned at its top-left, so the dashboard and Insights open as
+// frameless dialogs over the whole Herdr window and draw their box themselves, centered (dialog()).
+// `k` is 2 there, as the box grows on both sides; `maxed` (when it returns true) fills nearly all
+// the room. The size is remembered per window.
+// ponytail: bottom-right grip only; a centered box grows on all sides from it anyway.
 const MIN = { width: 560, height: 360 };
 export class Grip {
   constructor(name, width, height, k = 1) {
@@ -75,6 +72,25 @@ export class Grip {
     } catch {}
     if (room && this.maxed()) return { width: Math.round(room.width * 0.97), height: Math.round(room.height * 0.97) };
     return fitSize(this.drag?.size ?? shared(this.key) ?? this.def, MIN, room);
+  }
+
+  // The box over the dialog's whole area, centered; a press beside it closes, as beside a framed dialog.
+  dialog(content, t, close) {
+    return div()
+      .id("tb-backdrop")
+      .size_full()
+      .flex()
+      .items_center()
+      .justify_center()
+      .on_mouse_down("left", close)
+      .child(
+        this.wrap(content, t)
+          .rounded(8)
+          .border_1()
+          .border_color(t.border)
+          .overflow_hidden()
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation()),
+      );
   }
 
   // The window's root, sized, holding `content` and the grip; follows a drag anywhere in the window.

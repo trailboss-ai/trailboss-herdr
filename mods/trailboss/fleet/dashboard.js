@@ -1381,25 +1381,8 @@ export class Dashboard {
 
   // ---------------------------------------------------------------- the status-bar block
 
-  // The dialog covers the whole Herdr window with no frame; a press beside the box closes it,
-  // as one beside a framed dialog does.
   render() {
     const t = theme();
-    return div()
-      .id("tb-backdrop")
-      .size_full()
-      .flex()
-      .items_center()
-      .justify_center()
-      .on_mouse_down("left", () => closeOverlay(this.overlay))
-      .child(
-        this.grip
-          .wrap(this.renderOverlay(t), t)
-          .rounded(8)
-          .border_1()
-          .border_color(t.border)
-          .overflow_hidden()
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation()),
-      );
+    return this.grip.dialog(this.renderOverlay(t), t, () => closeOverlay(this.overlay));
   }
 }
